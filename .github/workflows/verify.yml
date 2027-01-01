@@ -113,5 +113,8 @@ jobs:
       - name: Scoped recording import UI
         run: node --test tests/mcporter-ui.test.mjs
 
+      - name: Recorded format end-to-end fixture
+        run: node --test tests/mcporter-fixture.browser.test.mjs
+
       - name: Verify tracked files are unchanged
         run: git diff --exit-code

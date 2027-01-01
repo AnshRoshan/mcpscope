@@ -69,7 +69,7 @@ bun run package:local
 
 The resulting `dist/mcpscope-local-0.1.0/` includes the bundled browser and review worker, local server, CLI, license/third-party notices and SHA-256 file manifest. Copy or extract that folder on a machine with Node.js 24+, then run `node server.mjs` from it. No Bun or `npm install` required to use a prebuilt folder. Packaging refuses existing output directories; use `bun run build:standalone` and `node scripts/package-standalone.mjs --out NEW_DIRECTORY` for another package. Hashes verify file integrity, not authenticity or code signing.
 
-See [input compatibility](docs/compatibility.md) for supported client JSON shapes, native selection metadata and current capture limitations.
+See [input compatibility](docs/compatibility.md) for supported client JSON shapes, native selection metadata and current capture limitations. The explicit [MCPorter import mode](docs/mcporter-import.md) adds independent recorded scopes without replaying or contacting endpoints.
 
 ## CLI static preflight
 
