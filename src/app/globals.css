@@ -31,3 +31,18 @@ dialog.modal-backdrop::backdrop,dialog.drawer-backdrop::backdrop{background:tran
 .heading-title{min-width:0;flex-wrap:wrap}
 .context-badge{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;text-overflow:clip}
 .modal-body>#capture-format{display:block;width:100%;margin-bottom:18px;text-align:left}
+/* Saved snapshots may have identical prefixes; reveal the full selected labels. */
+.compare-row>div{min-width:0}
+.snapshot-selected-labels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin-top:-7px}
+.snapshot-selected-labels p{margin:0;color:var(--muted);font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+.snapshot-selected-labels strong{color:var(--text)}
+/* Long tool names must not clip inside the result panel or consume its detail column. */
+.change-row{display:grid;grid-template-columns:20px minmax(0,28%) minmax(0,1fr) minmax(0,120px);align-items:start}
+.change-row strong,.change-row>span:nth-of-type(2),.change-row small{min-width:0;overflow-wrap:anywhere;word-break:normal}
+@media(max-width:680px){
+ .snapshot-selected-labels{grid-template-columns:minmax(0,1fr)}
+ .change-row{grid-template-columns:20px minmax(0,1fr)}
+ .change-row strong,.change-row>span:nth-of-type(2),.change-row small{grid-column:2;padding-left:0}
+}
+.diff-controls .config-file-label{display:inline-flex;width:auto;letter-spacing:normal;color:#dce6ee;margin-bottom:0;font-size:11px}
+#saved-surface-hint{margin:9px 0 0}
