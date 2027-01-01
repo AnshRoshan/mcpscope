@@ -32,7 +32,8 @@ export function redact(value:unknown, key = ''):unknown {
   return value;
 }
 function record(v:unknown): Record<string,unknown> { return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string,unknown> : {}; }
-export function parseCapture(text:string): {frames:Frame[]; tools:Tool[]; anomalies:string[]} {
+export type SurfaceCoverage='observed'|'pagination-observed'|'unknown';
+export function parseCapture(text:string): {frames:Frame[]; tools:Tool[]; anomalies:string[];surfaceCoverage:SurfaceCoverage} {
   if (new TextEncoder().encode(text).length > 1_048_576) throw new Error('Capture exceeds 1 MiB. Split the file and import each part separately.');
   const input = text.trim();
   if (!input) throw new Error('Paste a tools/list response, a tool array, or newline-delimited JSON-RPC messages.');
@@ -42,13 +43,18 @@ export function parseCapture(text:string): {frames:Frame[]; tools:Tool[]; anomal
   if(messages.length>1000) throw new Error('Capture exceeds 1,000 messages. Split it before importing.');
   const frames:Frame[]=[]; const pending=new Map<string,number>(); const ambiguous=new Set<string>(); const anomalies:string[]=[]; let tools:Tool[]=[];
   const has=(object:Record<string,unknown>,key:string)=>Object.hasOwn(object,key);
+  // A cursor is evidence that the observed tool catalog may omit pages. Do not
+  // preserve its value separately or claim completeness just because a terminal
+  // page appears later in a capture without proven direction/session continuity.
+  let paginationObserved=false;
+  const observeCursor=(value:Record<string,unknown>,key:string)=>{if(has(value,key)&&value[key]!==null&&value[key]!==undefined)paginationObserved=true;};
   // Numeric ids that cannot be represented exactly as safe integers must not be correlated.
   const validId=(id:unknown)=>typeof id==='string'||typeof id==='number'&&Number.isSafeInteger(id);
   for (const [index,raw] of messages.entries()) {
     const wrapper=record(raw); const msg=record(wrapper.message ?? wrapper.payload ?? raw);
-    const resultTools=record(msg.result).tools;
+    const result=record(msg.result),resultTools=result.tools;
     const directTools:unknown[]|null=Array.isArray(raw) ? raw : Array.isArray(wrapper.tools) ? wrapper.tools : Array.isArray(resultTools) ? resultTools : null;
-    if (directTools && !has(msg,'jsonrpc')) { tools=directTools.map(record) as Tool[]; continue; }
+    if (directTools && !has(msg,'jsonrpc')) { observeCursor(Array.isArray(wrapper.tools)?wrapper:result,'nextCursor');tools=directTools.map(record) as Tool[];continue; }
     if (msg.jsonrpc !== '2.0') { anomalies.push(`Message ${index+1}: expected a JSON-RPC 2.0 object`); continue; }
     const presentId=has(msg,'id'),presentMethod=has(msg,'method'),presentResult=has(msg,'result'),presentError=has(msg,'error');
     const id=validId(msg.id)?String(msg.id):msg.id===null?'null':'';
@@ -59,6 +65,7 @@ export function parseCapture(text:string): {frames:Frame[]; tools:Tool[]; anomal
         anomalies.push(`Message ${index+1}: malformed JSON-RPC request`);continue;
       }
       const params=record(msg.params);
+      if(msg.method==='tools/list')observeCursor(params,'cursor');
       let status=presentId?'pending':'notification';
       if(presentId&&!validId(msg.id)){
         status=msg.id===null||typeof msg.id==='number'?'ambiguous':'invalid';
@@ -85,17 +92,17 @@ export function parseCapture(text:string): {frames:Frame[]; tools:Tool[]; anomal
     const matched=pending.get(pairKey);
     if(matched===undefined){
       // An independent successful tools/list response is a reviewable surface, not a matched call.
-      if(presentResult&&Array.isArray(resultTools))tools.push(...resultTools.map(record) as Tool[]);
+      if(presentResult&&Array.isArray(resultTools)){observeCursor(result,'nextCursor');tools.push(...resultTools.map(record) as Tool[]);}
       anomalies.push(`Message ${index+1}: orphan response id`);continue;
     }
     const frame=frames[matched];frame.response=redact(msg);frame.status=presentError?'error':record(msg.result).isError===true?'tool error':'ok';
     const elapsed=Date.parse(timestamp)-Date.parse(frame.timestamp);frame.durationMs=Number.isFinite(elapsed)&&elapsed>=0?elapsed:null;
-    if(presentResult&&frame.method==='tools/list'&&Array.isArray(resultTools))tools.push(...resultTools.map(record) as Tool[]);
+    if(presentResult&&frame.method==='tools/list'&&Array.isArray(resultTools)){observeCursor(result,'nextCursor');tools.push(...resultTools.map(record) as Tool[]);}
     pending.delete(pairKey);
   }
   if (!frames.length && !tools.length) throw new Error('No JSON-RPC messages or tool definitions found. Paste a tools/list result or JSONL frames.');
   if(tools.length>1000)throw Error('Capture tool limit exceeded.');
-  return redact({frames,tools,anomalies}) as {frames:Frame[];tools:Tool[];anomalies:string[]};
+  return redact({frames,tools,anomalies,surfaceCoverage:paginationObserved?'pagination-observed':'observed'}) as {frames:Frame[];tools:Tool[];anomalies:string[];surfaceCoverage:SurfaceCoverage};
 }
 export function inspectTools(tools:Tool[]): {violations:Violation[]; findings:{tool:string;severity:string;rule:string;reason:string}[]} {
   const ajv=reviewValidator();

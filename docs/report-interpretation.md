@@ -70,7 +70,7 @@ Do not divide matched responses by calls and label it a success rate: errors are
 
 ### Read before sharing an export
 
-- `capture.frameCount` is the original parsed frame count; `frames.length` counts the retained frames in this export. `partial: true` means fewer frames remain; metrics use retained frames, not the missing ones. Filtering the Traffic table is not an export filter.
+- `capture.frameCount` is the original parsed frame count; `frames.length` counts the retained frames in this export. `partial: true` means fewer frames remain; metrics use retained frames, not the missing ones. Filtering the Traffic table is not an export filter. The separate surfaceCoverage marker records observed pagination; when pagination or unknown surface coverage is present, absent tool names are unconfirmed rather than proven removals or additions. The marker never certifies the completeness of a recording.
 - `meanIn` averages byte lengths of retained request JSON across tool-call rows; `meanOut` averages matched retained response JSON only (null if none). Neither measures actual network bytes, token usage or cost.
 - `inspection.violations` concerns retained tool definitions, and `inspection.findings` concerns static name/description indicators. `resultIssues` concerns recorded structured output; missing or invalid schemas and duplicate definitions can make validation unavailable or inconclusive. Checks see masked data.
 - Review the entire download, including fields outside the current table/filter. Automatic masking is incomplete, and these reports do not establish actual authorization.
