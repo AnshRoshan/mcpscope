@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "rulesVersion": "1.0.0",
+  "triples": [
+    {
+      "id": "aa3b2d0802d30ecf",
+      "subject": "agent",
+      "action": "read",
+      "resource": "fictional/read_email",
+      "scope": "https://fixture.invalid/path?access_token=FICTIONAL_NOT_A_REAL_TOKEN",
+      "origin": "declared",
+      "toolName": "read_email"
+    },
+    {
+      "id": "75267dd7664a934d",
+      "subject": "agent",
+      "action": "send",
+      "resource": "fictional/send_message",
+      "scope": "local",
+      "origin": "declared",
+      "toolName": "send_message"
+    }
+  ],
+  "credentialRefs": [],
+  "findings": [
+    {
+      "fingerprint": "44d35899b6280d0b",
+      "ruleId": "injection-write",
+      "title": "Untrusted content to write-capable tool",
+      "severity": "high",
+      "owasp": "LLM01",
+      "category": "Tool misuse",
+      "steps": [
+        "aa3b2d0802d30ecf",
+        "75267dd7664a934d"
+      ],
+      "scoreParts": {
+        "reach": 2,
+        "capability": 3,
+        "credential": 0
+      },
+      "remediation": "Require human approval for the sink or remove its access to untrusted content.",
+      "status": "open"
+    }
+  ],
+  "score": 15,
+  "scoreMath": "min(100, 15) = 15",
+  "coverage": {
+    "analyzed": "1 server declarations, 2 triples",
+    "notAnalyzed": "Server implementations, actual authorization, runtime tools and model behavior were not inspected. No processes started or endpoints contacted.",
+    "inferredServers": 0,
+    "truncated": false
+  }
+}

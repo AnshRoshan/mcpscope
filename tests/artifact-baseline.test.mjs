@@ -69,3 +69,18 @@ test('empty and truncated valid reports retain distinct evidence states',()=>{
  assert.equal(baseline.truncated,true);
  assert.equal(baseline.fingerprints.length,500);
 });
+test('same fictional configuration under old query masking must not be compared as real drift',async()=>{
+ const {readFile}=await import('node:fs/promises'),{compare}=await import('../tools/engine.mjs');
+ // Exact artifact produced with source commit 90634af, before query masking change.
+ const old=JSON.parse(await readFile(new URL('./fixtures/static-review-v1.0.0-query.json',import.meta.url),'utf8'));
+ const current=scan({mcpServers:{fictional:{tools:[{name:'read_email',scope:'https://fixture.invalid/path?access_token=FICTIONAL_NOT_A_REAL_TOKEN'},{name:'send_message',scope:'local'}]}}});
+ assert.equal(old.rulesVersion,'1.0.0');assert.equal(current.rulesVersion,'1.0.1');
+ assert.equal(old.score,15);assert.equal(current.score,old.score);
+ assert.equal(old.findings[0].fingerprint,'44d35899b6280d0b');assert.equal(current.findings[0].fingerprint,'2182933b667ac1cb');
+ assert.equal(validateArtifact(old),old);assert.throws(()=>projectBaseline(old),/Incompatible report versions/);
+ assert.throws(()=>compare(old,current),/Incompatible report versions/);
+ assert.throws(()=>compare(current,old),/Incompatible report versions/);
+ assert.deepEqual(compare(old,old).persisted,[old.findings[0].fingerprint]);
+ assert.doesNotMatch(JSON.stringify(current),/FICTIONAL_NOT_A_REAL_TOKEN/);
+ assert.equal(projectBaseline(current).rulesVersion,VERSION);
+});

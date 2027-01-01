@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
 import {chromium} from 'playwright-core';
 import {start} from '../server.mjs';
+import {VERSION} from '../tools/engine.mjs';
 function browserPath(){
  const paths=[process.env.CHROME_PATH,process.env.PROGRAMFILES&&process.env.PROGRAMFILES+'/Google/Chrome/Application/chrome.exe',process.env['PROGRAMFILES(X86)']&&process.env['PROGRAMFILES(X86)']+'/Microsoft/Edge/Application/msedge.exe','/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser'];
  const path=paths.find(p=>p&&existsSync(p));if(!path)throw Error('Set CHROME_PATH to an installed Chromium browser.');return path;
 }
-const projection=(overrides={})=>({schemaVersion:1,rulesVersion:'1.0.0',score:7,fingerprints:['a'.repeat(16)],truncated:false,...overrides});
+const projection=(overrides={})=>({schemaVersion:1,rulesVersion:VERSION,score:7,fingerprints:['a'.repeat(16)],truncated:false,...overrides});
 const canary='SYNTHETIC_BASELINE_PRIVATE_CANARY';const bytes=Buffer.from(JSON.stringify({fictional:canary}));
 const file=(buffer=bytes,name='private-fixture-filename.json')=>({name,mimeType:'application/json',buffer});
 

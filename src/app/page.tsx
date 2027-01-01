@@ -11,6 +11,7 @@ import {projectInputEvidence,type CallSchemaEvidence} from '../lib/schema-eviden
 import {exampleCapture} from '../lib/examples';
 import {inventoryTutorialCapture,inventoryTutorialName} from '../lib/inventory-tutorial';
 import {summarizeToolMetrics} from '../lib/metrics';
+import {hasMaskedMarker} from '../lib/redaction.mjs';
 import {CaptureTimingComparison} from './capture-timing-comparison';
 import {renderCaptureHandoff,captureHandoffFilename} from '../lib/capture-handoff';
 
@@ -179,7 +180,7 @@ export default function HomePage(){
  const payloadKey=active?`frame:${active.id}:${detailTab}`:'';
  const payloadText=active?pretty(detailTab==='Request'?active.data.request:active.data.response):'';
  const metrics=useMemo(()=>summarizeToolMetrics(frames.map(x=>x.data)),[frames]);
- const maskedCallsExcluded=frames.filter(({data:f})=>f.method==="tools/call"&&f.status!=="notification"&&f.toolName.includes("[REDACTED]")).length;
+ const maskedCallsExcluded=frames.filter(({data:f})=>f.method==="tools/call"&&f.status!=="notification"&&hasMaskedMarker(f.toolName)).length;
  async function mutate(method:'POST'|'DELETE',body:Record<string,unknown>){
   if(mutationActive.current)return null;mutationActive.current=true;setBusy(true);setError('');
   try{

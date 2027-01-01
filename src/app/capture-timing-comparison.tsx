@@ -1,5 +1,7 @@
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
 import {summarizeCaptureTiming,type CaptureTimingSummary,type TimingEvidenceFrame} from '../lib/capture-timing-comparison';
+import {summarizeDurationDistribution} from '../lib/duration-distribution';
+import {DurationDistributionView} from './duration-distribution';
 
 type CaptureChoice={id:string;name:string;frameCount:number};
 type StoredTiming={captureId:string;data:TimingEvidenceFrame};
@@ -31,8 +33,9 @@ export function CaptureTimingComparison({captures,frames}:Props){
  useEffect(()=>{if(aId&&!a)setA('');if(bId&&!b)setB('');},[aId,bId,a,b]);
  const compared=useMemo(()=>{
    if(!a||!b||a.id===b.id)return null;
-   return [summarizeCaptureTiming(frames.filter(f=>f.captureId===a.id).map(f=>f.data),a.frameCount),
-           summarizeCaptureTiming(frames.filter(f=>f.captureId===b.id).map(f=>f.data),b.frameCount)] as const;
+   const aRows=frames.filter(f=>f.captureId===a.id).map(f=>f.data),bRows=frames.filter(f=>f.captureId===b.id).map(f=>f.data);
+   return {summaries:[summarizeCaptureTiming(aRows,a.frameCount),summarizeCaptureTiming(bRows,b.frameCount)] as const,
+           distributions:[summarizeDurationDistribution(aRows),summarizeDurationDistribution(bRows)] as const};
  },[a,b,frames]);
  const same=!!a&&!!b&&a.id===b.id;
  const options=captures.map((c,index)=>({id:c.id,label:`Capture ${index+1}: ${c.name}`}));
@@ -49,9 +52,10 @@ export function CaptureTimingComparison({captures,frames}:Props){
   {compared&&<>
    <table className="capture-compare__table">
     <caption>Counts and duration samples from retained frames only</caption><thead><tr><th scope="col">Recorded evidence</th><th scope="col">A</th><th scope="col">B</th></tr></thead>
-    <tbody>{metrics.map(([name,show])=><tr key={name}><th scope="row">{name}</th><td>{show(compared[0])}</td><td>{show(compared[1])}</td></tr>)}</tbody>
+    <tbody>{metrics.map(([name,show])=><tr key={name}><th scope="row">{name}</th><td>{show(compared.summaries[0])}</td><td>{show(compared.summaries[1])}</td></tr>)}</tbody>
    </table>
    <p className="capture-compare__note">Timing samples include matched results and errors with finite observed durations; a measured zero is not missing. Percentiles are nearest-rank on each capture’s timed sample. No rate, traffic mix adjustment, schema or result quality, server identity, cause, or performance improvement is established.</p>
+   <DurationDistributionView key={a?.id+'|'+b?.id} left={compared.distributions[0]} right={compared.distributions[1]} coverageA={retained(compared.summaries[0])} coverageB={retained(compared.summaries[1])}/>
   </>}
  </section>;
 }

@@ -18,6 +18,7 @@ function readBoundedUtf8(path,limit){
 }
 function artifact(path){return validateArtifact(JSON.parse(readBoundedUtf8(path,1024*1024)));}
 const usage={
+ 'codex-config':'node tools/blastmap.mjs codex-config <sanitized-mcp.toml>',
  portability:'node tools/blastmap.mjs portability <sanitized-config.json>',
  scan:'node tools/blastmap.mjs scan <config.json> [--artifact <review.json>] [--out <review.html>] [--fail-on <low|medium|high|critical>] [--summary-json]',
  diff:'node tools/blastmap.mjs diff <before.json> <after.json>',
@@ -25,6 +26,7 @@ const usage={
  report:'node tools/blastmap.mjs report <artifact.json> <output.html>'
 };
 const descriptions={
+ 'codex-config':'Explicit count-only Codex TOML declaration inventory of a sanitized MCP-only excerpt (65,536 UTF-8 bytes, 100 servers). No generic score, effective policy, conversion or endpoint contact.',
  portability:'Count-only JSON preflight against common portable Copilot fields, without identifying the client, resolving values or converting the file. Review-needed exits 0 (not a pass/fail gate).',
  scan:'Review a supported MCP configuration as static JSON. --artifact writes JSON; --out writes HTML. --fail-on applies the chosen minimum severity. --summary-json writes counts and gate status as one JSON object to stdout (no resource, tool or credential names).',
  diff:'Compare findings in two valid JSON artifacts with compatible schema and rules versions. Removed fingerprints are not proof of remediation.',
@@ -45,7 +47,7 @@ function help(command){
  if(command){
   lines.push('Usage: '+usage[command],'',descriptions[command]);
  }else{
-  lines.push('Usage:',...Object.values(usage).map(v=>'  '+v),'  node tools/blastmap.mjs help [scan|diff|diff-report|report|portability]','  node tools/blastmap.mjs --help','  node tools/blastmap.mjs --version','','Choose a command for focused help, e.g. node tools/blastmap.mjs scan --help.');
+  lines.push('Usage:',...Object.values(usage).map(v=>'  '+v),'  node tools/blastmap.mjs help [scan|diff|diff-report|report|portability|codex-config]','  node tools/blastmap.mjs --help','  node tools/blastmap.mjs --version','','Choose a command for focused help, e.g. node tools/blastmap.mjs scan --help.');
  }
  lines.push('',limits,output,'',exitCodes,'',scope,'','Portable workbench (prebuilt extracted folder, Node.js only):','  node server.mjs','  Open http://127.0.0.1:4317 in your browser; stop with Ctrl+C.','  Optional fresh-package integrity check: node verify-package.mjs (not a signature).','  Source checkout (Bun needed for build): bun install --frozen-lockfile --ignore-scripts','  bun run build:standalone; then node server.mjs.');
  return lines.join('\n');
@@ -151,6 +153,11 @@ try{
    }
    process.exitCode=gate.exitCode;
   }
+ }else if(cmd==='codex-config'){
+  if(args.length!==1||!args[0]||args[0].startsWith('--'))throw Error('Expected one sanitized MCP TOML excerpt');
+  const {reviewCodexToml,CODEX_TOML_LIMIT}=await import('./codex-config-client.mjs');
+  const report=await reviewCodexToml(readBoundedUtf8(args[0],CODEX_TOML_LIMIT));
+  console.log(JSON.stringify(report,null,2));
  }else if(cmd==='portability'){
   if(args.length!==1||!args[0]||args[0].startsWith('--'))throw Error('Expected one input file');
   const {reviewPortability}=await import('./client-portability.mjs');
@@ -164,5 +171,5 @@ try{
   console.log('Wrote count-only comparison HTML. Review before sharing.');
  }
  else if(cmd==='report'){const [a,b]=args;if(args.length!==2||!a||!b)throw Error('Usage: report <artifact.json> <output.html>');fs.writeFileSync(b,html(artifact(a)),{flag:'wx'});console.log(`Wrote ${b}`);}
- else throw Error('Usage: scan | diff | diff-report | report | portability. Static only; no config commands are executed.');
+ else throw Error('Usage: scan | diff | diff-report | report | portability | codex-config. Static only; no config commands are executed.');
 }catch(e){console.error(JSON.stringify({error:{code:'SCAN_ERROR',message:'Review failed; check the input format, file limits and output path.'}}));process.exitCode=1;}

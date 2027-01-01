@@ -1,5 +1,5 @@
 import Ajv2020 from 'ajv/dist/2020.js';
-import {redactText} from './redaction.mjs';
+import {redactText,isCredentialKey,hasMaskedMarker} from './redaction.mjs';
 import type {RecordedScope,RecordedRpc} from './mcporter';
 import {createInputArgumentReviewer,type InputArgumentReview,type InputSchemaEvidence} from './input-schema-review.ts';
 import {createCachedSchemaCompiler} from './schema-compiler.ts';
@@ -13,18 +13,17 @@ export function createOutputSchemaCompiler(){
   const validator=new Ajv2020({allErrors:true,strict:false,addUsedSchema:false});
   return createCachedSchemaCompiler(schema=>validator.compile(schema));
 }
-const secretKey = /^(authorization|proxy[_-]?authorization|cookie|set-cookie|x-api-key|api[_-]?key|(?:access|refresh|session)[_-]?token|token|password|client[_-]?secret|secret|private[_-]?key|(?:aws[_-]?)?secret[_-]?access[_-]?key|database[_-]?url|connection[_-]?string)$/i;
 const headerKey = /^(?:(?:request|response)[_-]?)?headers$/i;
 export function redact(value:unknown, key = ''):unknown {
-  if (secretKey.test(key)) return '[REDACTED]';
+  if (isCredentialKey(key)) return '[REDACTED]';
   if (typeof value === 'string') return redactText(value);
   if (Array.isArray(value)) return value.map(v=>{
-    if(headerKey.test(key)&&Array.isArray(v)&&v.length===2&&typeof v[0]==='string'&&secretKey.test(v[0]))return [v[0],'[REDACTED]'];
+    if(headerKey.test(key)&&Array.isArray(v)&&v.length===2&&typeof v[0]==='string'&&isCredentialKey(v[0]))return [v[0],'[REDACTED]'];
     return redact(v);
   });
   if (value && typeof value === 'object') {
     const input=value as Record<string,unknown>;
-    const namedCredential=typeof input.name==='string'&&secretKey.test(input.name)||typeof input.key==='string'&&secretKey.test(input.key);
+    const namedCredential=typeof input.name==='string'&&isCredentialKey(input.name)||typeof input.key==='string'&&isCredentialKey(input.key);
     const entries:[string,unknown][]=[];const allocated=new Set(Object.keys(input));let maskedKeys=0;
     for(const [k,v] of Object.entries(input)){
       if(redactText(k)!==k){
@@ -315,7 +314,7 @@ export function inspectInputs(frames:Frame[],tools:Tool[],schemaEvidence:readonl
   if(frame.method!=='tools/call'||frame.status==='notification')continue;
   const observed=schemaEvidence[frame.ordinal];
   let evidence:InputSchemaEvidence={kind:'unobserved'};
-  if(/\[REDACTED(?: KEY(?: [0-9]+)?)?\]/.test(frame.toolName))evidence={kind:'masked'};
+  if(hasMaskedMarker(frame.toolName))evidence={kind:'masked'};
   else if(observed?.kind==='ambiguous')evidence={kind:'ambiguous'};
   else if(observed?.kind==='observed'){
    const tool=tools[observed.toolIndex];
@@ -329,11 +328,11 @@ export function inspectInputs(frames:Frame[],tools:Tool[],schemaEvidence:readonl
 export type OutputCatalogSkipReason='catalog-unobserved'|'catalog-ambiguous'|'catalog-changed';
 export type ResultIssue={ordinal:number;tool:string;path:string;message:string;reason?:OutputCatalogSkipReason};
 export function inspectResults(frames:Frame[],tools:Tool[],schemaEvidence?:readonly (CatalogEvidence|null)[],compile=createOutputSchemaCompiler()):ResultIssue[]{
- const issues:ResultIssue[]=[];const byName=new Map<string,Tool[]>();for(const t of tools)if(typeof t.name==='string'&&!t.name.includes('[REDACTED]')){const group=byName.get(t.name)||[];group.push(t);byName.set(t.name,group);}
+ const issues:ResultIssue[]=[];const byName=new Map<string,Tool[]>();for(const t of tools)if(typeof t.name==='string'&&!hasMaskedMarker(t.name)){const group=byName.get(t.name)||[];group.push(t);byName.set(t.name,group);}
  for(const frame of frames){if(frame.method!=='tools/call'||!frame.toolName||frame.status!=='ok')continue;
   // Different raw names may mask to the same label; literal placeholder names
   // cannot be distinguished either. Never use either as a schema identity.
-  if(frame.toolName.includes('[REDACTED]')){issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:'/result',message:'Output validation skipped: masked tool name cannot be attributed to a schema.'});continue;}
+  if(hasMaskedMarker(frame.toolName)){issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:'/result',message:'Output validation skipped: masked tool name cannot be attributed to a schema.'});continue;}
   const allMatching=byName.get(frame.toolName)||[];
   const evidence=schemaEvidence?.[frame.ordinal];
   let matching=allMatching;
