@@ -137,5 +137,8 @@ jobs:
       - name: Saved capture surface interface
         run: node --test tests/saved-surface-ui.browser.test.mjs
 
+      - name: Saved capture surface actual worker round-trip
+        run: node --test tests/saved-surface-fixture.browser.test.mjs
+
       - name: Verify tracked files are unchanged
         run: git diff --exit-code

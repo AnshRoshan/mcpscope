@@ -1,0 +1,48 @@
+{
+  "format": "mcpscope/capture-1",
+  "redaction": "automatic pattern matching; review before distribution",
+  "partial": false,
+  "frameCoverage": "all-retained",
+  "inspection": {
+    "violations": [],
+    "findings": []
+  },
+  "resultIssues": [],
+  "metrics": [],
+  "metricsCoverage": {
+    "maskedCallsExcluded": 0
+  },
+  "capture": {
+    "name": "Fictional paged empty catalog",
+    "createdAt": "2027-01-01T13:34:20.035Z",
+    "frameCount": 1,
+    "tools": [],
+    "anomalies": [],
+    "surfaceObserved": true,
+    "surfaceCoverage": "pagination-observed"
+  },
+  "frames": [
+    {
+      "ordinal": 0,
+      "rpcId": "1",
+      "method": "tools/list",
+      "toolName": "",
+      "status": "ok",
+      "durationMs": null,
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/list"
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "tools": [],
+          "nextCursor": "FICTIONAL_CURSOR"
+        }
+      },
+      "timestamp": ""
+    }
+  ]
+}
