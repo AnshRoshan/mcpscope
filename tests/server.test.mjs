@@ -20,5 +20,18 @@ test('loopback UI and integrated review endpoints',async()=>{
   const surface={jsonrpc:'2.0',id:1,result:{tools:[{name:'read_email',inputSchema:{type:'object'},outputSchema:{type:'object',properties:{count:{type:'integer'}},required:['count']}}]}};
   const msgs=[surface,{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'read_email',authorization:'Bearer synthetic-private-1234'}},{jsonrpc:'2.0',id:2,result:{structuredContent:{count:'bad'}}}].map(x=>JSON.stringify(x)).join('\n');
   const cap=await send('/api/capture',{name:'Synthetic',text:msgs});assert.equal(cap.status,200);const captured=await cap.json();assert.equal(captured.tools.length,1);assert.equal(captured.frames.length,1);assert.equal(captured.frames[0].durationMs,null);assert.equal(captured.resultIssues.length,1);assert.ok(!JSON.stringify(captured).includes('synthetic-private-1234'));
+  const field=['gho','SYNTHETIC_HTTP_MAP_KEY_123456789'].join('_');
+  const auth='Basic '+Buffer.from('fixture:SYNTHETIC_HTTP_BASIC').toString('base64');
+  const retainedInput=JSON.stringify([
+   {jsonrpc:'2.0',id:10,method:'tools/call',params:{name:'fixture',arguments:{headers:[['Authorization',auth]],secretMap:{[field]:'not retained'},resource:'https://fixture:SYNTHETIC_HTTP_URI@fixture.invalid'}}},
+   {jsonrpc:'2.0',id:10},
+   {jsonrpc:'2.0',id:11,method:'tools/call'},{jsonrpc:'2.0',id:11,method:'tools/call'},{jsonrpc:'2.0',id:11,result:{}}
+  ]);
+  const retainedResponse=await send('/api/capture',{name:'Synthetic boundary fixture',text:retainedInput});
+  assert.equal(retainedResponse.status,200);const retained=await retainedResponse.json();
+  assert.deepEqual(retained.frames.map(f=>f.status),['pending','ambiguous','ambiguous']);
+  for(const canary of [field,auth,'SYNTHETIC_HTTP_URI'])assert.ok(!JSON.stringify(retained).includes(canary));
+  const scannerResponse=await send('/api/config-review',{mcpServers:{fictional:{tools:[{name:'read_file',scope:'Bearer SYNTHETIC_HTTP_STATIC_SCOPE'}]}}});
+  assert.equal(scannerResponse.status,200);assert.ok(!(await scannerResponse.text()).includes('SYNTHETIC_HTTP_STATIC_SCOPE'));
  }finally{app.closeAllConnections();await new Promise(resolve=>app.close(resolve));}
 });
