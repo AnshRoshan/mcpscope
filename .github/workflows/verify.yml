@@ -116,5 +116,8 @@ jobs:
       - name: Recorded format end-to-end fixture
         run: node --test tests/mcporter-fixture.browser.test.mjs
 
+      - name: Saved review baseline interface
+        run: node --test tests/config-baseline.browser.test.mjs
+
       - name: Verify tracked files are unchanged
         run: git diff --exit-code
