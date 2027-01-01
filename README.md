@@ -2,7 +2,7 @@
 
 A local-first workbench for reviewing Model Context Protocol (MCP) configurations and analyzing recorded JSON-RPC traffic. MCPscope combines capture analysis with the original Blastmap static configuration scanner in one offline interface and CLI.
 
-**Nothing is executed or contacted.** Designed for a trusted, single-user machine and fictional or authorized sanitized inputs. No accounts, database, API keys, external fonts, analytics or cloud deployment required.
+**MCPscope never executes declared MCP commands, connects to configured servers, or replays imported calls.** Designed for a trusted, single-user machine and fictional or authorized sanitized inputs. No accounts, database, API keys, external fonts, analytics or cloud deployment required.
 
 ## What you can do
 
@@ -69,7 +69,7 @@ node tools/blastmap.mjs report ./review.json ./rendered.html
 node tools/blastmap.mjs scan ./fixture-config.json --fail-on high
 ```
 
-Use new output filenames; existing files are not overwritten. `--fail-on` is a static heuristic gate: exit 0 if no matching severity on complete coverage, 1 on invalid input/operation, 2 when the threshold is reached, 3 when truncated coverage makes the threshold inconclusive. Diff requires matching rules and schema versions; removed fingerprints do not prove remediation. CLI reports and the browser are entirely local.
+Use new output filenames; existing files are not overwritten. `--fail-on` is a static heuristic gate: exit 0 if no matching severity and finding coverage is not truncated, 1 on invalid input/operation, 2 when the threshold is reached, 3 when truncated coverage makes the threshold inconclusive. Diff requires matching rules and schema versions; removed fingerprints do not prove remediation. CLI reports and the browser are entirely local.
 
 For three hands-on fictional exercises, see the [Quickstart guide](docs/quickstart.md). For coverage, evidence and metric denominators, see [Interpreting reports](docs/report-interpretation.md).
 
@@ -89,6 +89,8 @@ bun run verify
 ```
 
 The full gate runs unit tests, TypeScript, both production bundles, actual local HTTP boundary and worker checks, offline CLI checks, isolated Node-only package verification and real Chromium acceptance. Set `CHROME_PATH` to an already-installed Chromium-family browser if necessary; the tests do not download a browser, use real data, or contact configured MCP servers. Windows local acceptance includes desktop and compact mobile viewports, sample workflows, export equality and clearing, stale file reads, request limits, schema checks, and absence of outbound page requests. The published ZIP also passed independent Linux x86-64 Node-only HTTP and CLI smoke tests; full browser verification on Linux and macOS is pending hosted CI.
+
+For contributor guidance, see [Contributing](docs/CONTRIBUTING.md).
 
 ## Provenance and license
 
