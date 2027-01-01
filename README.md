@@ -12,20 +12,22 @@ Actual v0.1.0-preview.2 screenshots using fictional example data only.
 
 ![MCPscope traffic capture showing two matched frames, one pending call and observed durations](docs/images/recorded-traffic.jpg)
 
-## What you can do
+## What you can do (current source)
+
+The table describes repository source. The preview.4 ZIP includes explicit MCPorter scoped import and saved-review baseline import. Newer source workflows include [saved capture surfaces](docs/saved-surfaces.md), [client portability preflight](docs/client-portability.md), [count-only scan automation](docs/cli-automation.md), and [offline capture summary CLI](docs/offline-capture-cli.md). Source also adds [recorded-call schema evidence](docs/recorded-call-evidence.md), [count-only printable capture handoffs](docs/capture-handoff.md), [severity-indexed static reports](docs/static-report-handoff.md), and a [fictional inventory investigation tutorial](docs/examples/incident-inventory/README.md). These additions are not included in the preview.4 ZIP; build from source or use a later portable release that explicitly includes them.
 
 | Workflow | Evidence |
 | --- | --- |
 | Static configuration review | Declared tool capabilities, credential reference names, heuristic findings, priorities, pinned or imported saved-review baselines |
-| Captured traffic | Correlated recorded requests and responses, explicit MCPorter scope import, and invalid/unresolved/ambiguous IDs |
-| Tool schemas and results | JSON Schema 2020-12 definition and retained structured-output checks; duplicate names are flagged |
+| Captured traffic | Correlated recorded requests and responses, explicit MCPorter scopes, [offline traffic filters and timing investigation](docs/traffic-investigation.md), and invalid/unresolved/ambiguous IDs |
+| Tool schemas and results | JSON Schema 2020-12 definition checks, request-time input verdicts, output review notes, and explicit unresolved catalog evidence; duplicate or masked names cannot establish a schema identity |
 | Metrics | Recorded requests, matched and unresolved outcomes, observed durations, and sizes of retained redacted JSON |
 | Surface comparison | Pin snapshots and compare additions, removals, changed properties, root constraints and ambiguous names |
-| Reports | Preview and download redacted configuration and capture JSON; CLI can produce static HTML and compare report artifacts |
+| Reports | Preview/download redacted JSON and count-only printable capture HTML; offline CLI summaries and severity-indexed static configuration print reports |
 
 ## Quick start (portable preview)
 
-**[Download MCPscope v0.1.0-preview.3](https://github.com/AnshRoshan/mcpscope/releases/download/v0.1.0-preview.3/MCPscope-v0.1.0-preview.3.zip)** (229 KB).
+**[Download MCPscope v0.1.0-preview.4](https://github.com/AnshRoshan/mcpscope/releases/download/v0.1.0-preview.4/MCPscope-v0.1.0-preview.4.zip)** (237 KB).
 
 1. Install [Node.js 24 or newer](https://nodejs.org/) if needed.
 2. Extract the named portable ZIP into a new folder. The automatically generated GitHub “Source code” ZIP is not the runnable package.
@@ -38,7 +40,7 @@ Actual v0.1.0-preview.2 screenshots using fictional example data only.
 
 5. Open **http://127.0.0.1:4317** and load the fictional configuration example. Stop the server with Ctrl+C.
 
-No Bun, npm install, database, API keys or accounts are required for the portable preview. The v0.1.0-preview.3 source passed the full verification gate on Windows, Ubuntu and macOS; the exact published ZIP was independently smoke-tested on Windows and Linux x86-64. The [release page](https://github.com/AnshRoshan/mcpscope/releases/tag/v0.1.0-preview.3) includes the asset SHA-256 for integrity verification.
+No Bun, npm install, database, API keys or accounts are required for the portable preview. The v0.1.0-preview.4 source passed the full verification gate on Windows, Ubuntu and macOS; the exact published ZIP was independently smoke-tested on Windows and Linux x86-64. The [release page](https://github.com/AnshRoshan/mcpscope/releases/tag/v0.1.0-preview.4) includes the asset SHA-256 for integrity verification.
 
 ## Quick start (build from source)
 
@@ -73,12 +75,21 @@ See [input compatibility](docs/compatibility.md) for supported client JSON shape
 
 ## CLI static preflight
 
+From the source checkout root, use the bundled fictional configuration and a new output folder:
+
 ```sh
-node tools/blastmap.mjs scan ./fixture-config.json --artifact ./review.json --out ./review.html
-node tools/blastmap.mjs diff ./before.json ./review.json
-node tools/blastmap.mjs report ./review.json ./rendered.html
-node tools/blastmap.mjs scan ./fixture-config.json --fail-on high
+node -e "require('node:fs').mkdirSync('mcpscope-readme-output')"
+node tools/blastmap.mjs scan docs/examples/config.json --artifact mcpscope-readme-output/review.json --out mcpscope-readme-output/review.html
+node tools/blastmap.mjs report mcpscope-readme-output/review.json mcpscope-readme-output/rendered.html
 ```
+
+Run this separately; the expected exit code is 2 because the fictional configuration has a high finding:
+
+```sh
+node tools/blastmap.mjs scan docs/examples/config.json --fail-on high
+```
+
+For a reproducible before/after diff, follow the [CLI exercise](docs/quickstart.md#repeatable-cli-review). If the output folder already exists, choose a new folder name in the commands.
 
 Use distinct, new output filenames in existing folders; existing files are not overwritten. Predictable output conflicts are rejected before writing. If a later filesystem error occurs, PARTIAL_OUTPUT identifies any newly created outputs and whether they are complete; the two outputs are not an atomic transaction. `--fail-on` is a static heuristic gate: exit 0 if no matching severity and finding coverage is not truncated, 1 on invalid input/operation, 2 when the threshold is reached, 3 when truncated coverage makes the threshold inconclusive. Diff requires matching rules and schema versions; removed fingerprints do not prove remediation. CLI reports and the browser are entirely local.
 
@@ -99,7 +110,7 @@ bun install --frozen-lockfile --ignore-scripts
 bun run verify
 ```
 
-The full gate runs unit tests, TypeScript, both production bundles, actual local HTTP boundary and worker checks, offline CLI checks, isolated Node-only package verification and real Chromium acceptance. Set `CHROME_PATH` to an already-installed Chromium-family browser if necessary; the tests do not download a browser, use real data, or contact configured MCP servers. Windows local acceptance includes desktop and compact mobile viewports, sample workflows, export equality and clearing, stale file reads, request limits, schema checks, and absence of outbound page requests. The v0.1.0-preview.3 full gate passed on hosted Windows, Ubuntu and macOS. The exact published ZIP was independently smoke-tested on Windows and Linux x86-64.
+The full gate runs unit tests, TypeScript, both production bundles, actual local HTTP boundary and worker checks, offline CLI checks, isolated Node-only package verification and real Chromium acceptance. Set `CHROME_PATH` to an already-installed Chromium-family browser if necessary; the tests do not download a browser, use real data, or contact configured MCP servers. Windows local acceptance includes desktop and compact mobile viewports, sample workflows, export equality and clearing, stale file reads, request limits, schema checks, and absence of outbound page requests. The v0.1.0-preview.4 full gate passed on hosted Windows, Ubuntu and macOS. The exact published ZIP was independently smoke-tested on Windows and Linux x86-64.
 
 For contributor guidance, see [Contributing](docs/CONTRIBUTING.md).
 

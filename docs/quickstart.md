@@ -28,28 +28,23 @@ Compare the new and resolved rule fingerprints and priority change. Removing a f
 
 ### Repeatable CLI review
 
-From the repository root, save two fictional JSON files (use fresh filenames or an empty scratch directory). For `before-config.json`:
-
-```json
-{"mcpServers":{"example":{"tools":[{"name":"read_email","scope":"demo mailbox"},{"name":"send_message","scope":"demo channel"}]}}}
-```
-
-For `after-config.json`:
-
-```json
-{"mcpServers":{"example":{"tools":[{"name":"read_email","scope":"demo mailbox"}]}}}
-```
-
-Run the commands separately so an expected nonzero threshold exit does not stop the later commands:
+From the source checkout root, create a new output folder and a reduced fictional configuration from the tracked example. The commands below work in POSIX shells and PowerShell. Choose another folder name if this one already exists.
 
 ```sh
-node tools/blastmap.mjs scan before-config.json --artifact before.json --out before.html --fail-on high
-node tools/blastmap.mjs scan after-config.json --artifact after.json --fail-on high
-node tools/blastmap.mjs diff before.json after.json
-node tools/blastmap.mjs report after.json after.html
+node -e "const fs=require('node:fs');fs.mkdirSync('mcpscope-quickstart-output');const config=JSON.parse(fs.readFileSync('docs/examples/config.json','utf8'));config.mcpServers.fictional_helpdesk.tools=config.mcpServers.fictional_helpdesk.tools.filter(tool=>tool.name!=='update_ticket');fs.writeFileSync('mcpscope-quickstart-output/after-config.json',JSON.stringify(config),{flag:'wx'})"
+node tools/blastmap.mjs scan docs/examples/config.json --artifact mcpscope-quickstart-output/before.json --out mcpscope-quickstart-output/before.html
+node tools/blastmap.mjs scan mcpscope-quickstart-output/after-config.json --artifact mcpscope-quickstart-output/after.json --fail-on high
+node tools/blastmap.mjs diff mcpscope-quickstart-output/before.json mcpscope-quickstart-output/after.json
+node tools/blastmap.mjs report mcpscope-quickstart-output/after.json mcpscope-quickstart-output/after.html
 ```
 
-The first scan should return 2 (high rule matched); the second should return 0. Diff prints removed/new fingerprints and flags limited coverage. This is a static heuristic, not permission verification. Exit 1 means invalid input or an operation failure; with `--fail-on`, exit 3 means no threshold match was found but coverage is truncated. Output paths must not already exist. Incompatible report/rules versions cannot be compared.
+The original report should have priority 15/100; the reduced example should have priority 0/100, with no high finding. Diff shows a removed fingerprint and a priority change of -15. Run this final threshold example separately; exit 2 is expected, not an installation failure:
+
+```sh
+node tools/blastmap.mjs scan docs/examples/config.json --fail-on high
+```
+
+This is a static heuristic, not permission verification. Exit 1 means invalid input or an operation failure; with `--fail-on`, exit 3 means no threshold match was found but coverage is truncated. Output paths must not already exist. Incompatible report/rules versions cannot be compared.
 
 ## 2. Inspect recorded traffic and compare it with declarations
 

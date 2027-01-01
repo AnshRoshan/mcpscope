@@ -11,6 +11,7 @@ export type RecordedRpc={
   kind:'request'|'response'|'notification';
   timestamp:string;
   lifecycleObservations:number;
+  catalogChangeObservations:number;
   correlation:RecordedCorrelation|null;
   // Opaque equality witness, only applicable if downstream confirms tools/list.
   catalogIdentity:string|null;
@@ -50,6 +51,7 @@ export function normalizeMcporterRecording(input:string):McporterRecording{
   const scopes=new Map<string,{scope:RecordedScope;ids:Map<string,string>;catalogs:Map<string,string>}>();
   const lifecycle:RecordedLifecycle[]=[];
   const lifecycleCounts=new Map<string,number>();
+  const catalogChanges=new Map<string,number>();
   let count=0,observations=0;
   for(const [index,text] of lines.entries()){
     if(!text.trim())continue;
@@ -99,6 +101,10 @@ export function normalizeMcporterRecording(input:string):McporterRecording{
       if(presentError&&(!object(envelope.error)||typeof envelope.error.code!=='number'||!Number.isSafeInteger(envelope.error.code)||typeof envelope.error.message!=='string'))fail(line,'malformed response error.');
       kind='response';
     }
+    if(kind==='notification'&&envelope.method==='notifications/tools/list_changed'){
+      const servingKey=server+':'+dir;
+      catalogChanges.set(servingKey,(catalogChanges.get(servingKey)||0)+1);
+    }
     const initiator=kind==='response'?opposite(dir):dir;
     const scopeKey=`${server}:${initiator}`;
     let group=scopes.get(scopeKey);
@@ -129,7 +135,7 @@ export function normalizeMcporterRecording(input:string):McporterRecording{
     // Retain the actual redacted JSON-RPC data separately from opaque partition
     // keys. Pattern masking is intentionally incomplete; review before sharing.
     const {_meta:_,...message}=envelope;
-    group.scope.records.push({line,direction:dir,kind,timestamp,lifecycleObservations:lifecycleCounts.get(server)||0,correlation,catalogIdentity,message:redact(message)});
+    group.scope.records.push({line,direction:dir,kind,timestamp,lifecycleObservations:lifecycleCounts.get(server)||0,catalogChangeObservations:catalogChanges.get(server+':'+opposite(initiator))||0,correlation,catalogIdentity,message:redact(message)});
   }
   if(!observations)throw Error('MCPorter recording contains no observations.');
   return {format:'mcporter/normalized-1',sessionContinuity:'unknown',scopes:[...scopes.values()].map(({scope})=>scope),lifecycle};

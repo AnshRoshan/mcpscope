@@ -46,3 +46,40 @@ dialog.modal-backdrop::backdrop,dialog.drawer-backdrop::backdrop{background:tran
 }
 .diff-controls .config-file-label{display:inline-flex;width:auto;letter-spacing:normal;color:#dce6ee;margin-bottom:0;font-size:11px}
 #saved-surface-hint{margin:9px 0 0}
+/* Traffic investigation controls are display-only; the export retains all frames. */
+.traffic-facets{padding:0 16px 10px;border-bottom:1px solid var(--line)}
+.traffic-facets summary{color:var(--blue);cursor:pointer;width:fit-content;padding:4px 0;font-weight:600}
+.traffic-facet-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px 12px;margin:8px 0 10px}
+.traffic-facet-grid>div{display:grid;min-width:0;gap:4px}.traffic-facet-grid label{font-size:12px;color:var(--muted)}
+.traffic-facet-grid input,.traffic-facet-grid select{min-width:0;width:100%;min-height:36px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:5px 8px}
+.traffic-facets :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.traffic-facet-note{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted)}
+.traffic-facet-note .text-button{margin-left:auto;white-space:normal}
+.traffic-facets p{margin:0 0 8px;color:var(--amber)}
+.traffic-controls .row-count{white-space:nowrap}
+@media(max-width:680px){.traffic-facets{padding:0 10px 8px}.traffic-facet-note .text-button{margin-left:0}}
+
+/* Scoped recorded-call evidence panel; literal input and result values stay out of the view. */
+.schema-evidence{margin:14px 0;border:1px solid var(--line,#40505d);border-radius:6px;background:#1c2530;color:#dee6ed}
+.schema-evidence__head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 16px}
+.schema-evidence h2{margin:0;font-size:15px;line-height:1.4}.schema-evidence__head p,.schema-evidence__foot,.schema-evidence__empty{font-size:12px;line-height:1.55;color:#b7c6d3}
+.schema-evidence__head>div{min-width:0}
+.schema-evidence__head p{margin:3px 0 0}
+.schema-evidence__head .schema-evidence__counts{color:#d2dde7}
+.schema-evidence__picker{display:grid;grid-template-columns:repeat(2,minmax(0,auto));align-items:center;gap:4px 10px}
+.schema-evidence label{font-size:12px;color:#cfdae3}
+.schema-evidence__picker .schema-evidence__position{grid-column:1/-1;text-align:right;margin:0;font-variant-numeric:tabular-nums}
+.schema-evidence__sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.schema-evidence select{font:inherit;color:#e2ebf3;background:#17202a;border:1px solid #637685;border-radius:4px;padding:6px 8px;min-height:40px;max-width:100%}
+.schema-evidence select:focus-visible{outline:2px solid #84c6f8;outline-offset:2px}
+.schema-evidence__grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;margin:0;background:#40505d;border-block:1px solid #40505d}
+.schema-evidence__cell{min-width:0;padding:12px 16px;background:#19222c;overflow-wrap:anywhere}
+.schema-evidence dt{color:#c4d0db;font-size:11px;font-weight:600}.schema-evidence dd{margin:5px 0 0}.schema-evidence dd strong{display:block;font-size:13px}
+.schema-evidence dd span{display:block;color:#b4c3cf;font-size:12px;line-height:1.45;margin-top:4px}
+.schema-evidence [data-tone=ok]{color:#a4dbbc}.schema-evidence [data-tone=warn]{color:#ffd0a9}.schema-evidence [data-tone=noted]{color:#afd8fb}
+.schema-evidence__foot,.schema-evidence__empty{margin:0;padding:9px 16px}.schema-evidence__empty{border-block:1px solid #40505d}
+@media(max-width:680px){.schema-evidence__head{align-items:flex-start;flex-direction:column}.schema-evidence__picker{width:100%;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.schema-evidence__picker select{min-height:44px;width:100%}.schema-evidence__grid{grid-template-columns:1fr}.schema-evidence__cell{padding:10px 16px}}
+
+/* Output review notes are not a failing protocol verdict or necessarily a schema mismatch. */
+.result-badge.review-note-badge{color:#efbd75;background:#362f25;border-color:#80683f;font-size:10px}
+.violation.output-review-note{color:var(--amber);background:#292a29;border-color:#665a40}.output-review-note code,.output-review-note p{color:var(--text)}

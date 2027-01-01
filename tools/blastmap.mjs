@@ -18,12 +18,14 @@ function readBoundedUtf8(path,limit){
 }
 function artifact(path){return validateArtifact(JSON.parse(readBoundedUtf8(path,1024*1024)));}
 const usage={
- scan:'node tools/blastmap.mjs scan <config.json> [--artifact <review.json>] [--out <review.html>] [--fail-on <low|medium|high|critical>]',
+ portability:'node tools/blastmap.mjs portability <sanitized-config.json>',
+ scan:'node tools/blastmap.mjs scan <config.json> [--artifact <review.json>] [--out <review.html>] [--fail-on <low|medium|high|critical>] [--summary-json]',
  diff:'node tools/blastmap.mjs diff <before.json> <after.json>',
  report:'node tools/blastmap.mjs report <artifact.json> <output.html>'
 };
 const descriptions={
- scan:'Review a supported MCP configuration as static JSON. --artifact writes JSON; --out writes HTML. --fail-on applies the chosen minimum severity.',
+ portability:'Count-only JSON preflight against common portable Copilot fields, without identifying the client, resolving values or converting the file. Review-needed exits 0 (not a pass/fail gate).',
+ scan:'Review a supported MCP configuration as static JSON. --artifact writes JSON; --out writes HTML. --fail-on applies the chosen minimum severity. --summary-json writes counts and gate status as one JSON object to stdout (no resource, tool or credential names).',
  diff:'Compare findings in two valid JSON artifacts with compatible schema and rules versions. Removed fingerprints are not proof of remediation.',
  report:'Render a valid JSON review artifact as local HTML.'
 };
@@ -41,7 +43,7 @@ function help(command){
  if(command){
   lines.push('Usage: '+usage[command],'',descriptions[command]);
  }else{
-  lines.push('Usage:',...Object.values(usage).map(v=>'  '+v),'  node tools/blastmap.mjs help [scan|diff|report]','  node tools/blastmap.mjs --help','  node tools/blastmap.mjs --version','','Choose a command for focused help, e.g. node tools/blastmap.mjs scan --help.');
+  lines.push('Usage:',...Object.values(usage).map(v=>'  '+v),'  node tools/blastmap.mjs help [scan|diff|report|portability]','  node tools/blastmap.mjs --help','  node tools/blastmap.mjs --version','','Choose a command for focused help, e.g. node tools/blastmap.mjs scan --help.');
  }
  lines.push('',limits,output,'',exitCodes,'',scope,'','Portable workbench (prebuilt extracted folder, Node.js only):','  node server.mjs','  Open http://127.0.0.1:4317 in your browser; stop with Ctrl+C.','  Optional fresh-package integrity check: node verify-package.mjs (not a signature).','  Source checkout (Bun needed for build): bun install --frozen-lockfile --ignore-scripts','  bun run build:standalone; then node server.mjs.');
  return lines.join('\n');
@@ -66,7 +68,36 @@ function version(){
 }
 const [cmd,...args]=process.argv.slice(2);
 const ranks={low:1,medium:2,high:3,critical:4};
-function options(args){const out={};for(let i=0;i<args.length;i+=2){const key=args[i];const value=args[i+1];if(!['--out','--artifact','--fail-on'].includes(key)||!value||value.startsWith('--')||Object.hasOwn(out,key))throw Error('Invalid scan option');out[key]=value;}if(out['--fail-on']&&!Object.hasOwn(ranks,out['--fail-on']))throw Error('Invalid severity threshold');return out;}
+function options(args){
+ const out={};
+ for(let i=0;i<args.length;){
+  const key=args[i++];
+  if(Object.hasOwn(out,key))throw Error('Invalid scan option');
+  if(key==='--summary-json'){out[key]=true;continue;}
+  const value=args[i++];
+  if(!['--out','--artifact','--fail-on'].includes(key)||!value||value.startsWith('--'))throw Error('Invalid scan option');
+  out[key]=value;
+ }
+ if(out['--fail-on']&&!Object.hasOwn(ranks,out['--fail-on']))throw Error('Invalid severity threshold');
+ return out;
+}
+function scanGate(report,minimumSeverity){
+ if(!minimumSeverity)return {minimumSeverity:null,outcome:'not-requested',exitCode:0};
+ if(report.findings.some(f=>ranks[f.severity]>=ranks[minimumSeverity]))return {minimumSeverity,outcome:'matched',exitCode:2};
+ if(report.coverage.truncated)return {minimumSeverity,outcome:'inconclusive',exitCode:3};
+ return {minimumSeverity,outcome:'no-match',exitCode:0};
+}
+function scanSummary(report,gate){
+ const severityCounts={critical:0,high:0,medium:0,low:0};
+ for(const f of report.findings)severityCounts[f.severity]++;
+ return {
+  summaryVersion:1,reportSchemaVersion:report.schemaVersion,rulesVersion:report.rulesVersion,
+  score:report.score,findingCount:report.findings.length,severityCounts,
+  declarationCount:report.triples.length,environmentReferenceCount:report.credentialRefs.length,
+  inferredServers:report.coverage.inferredServers,coverageTruncated:report.coverage.truncated,
+  gate,note:'Counts reflect retained heuristic findings only; absence of a match is not evidence of safety.'
+ };
+}
 function writeScanOutputs(opts,report){
  const outputs=[];
  if(opts['--out'])outputs.push({option:'--out',path:opts['--out'],data:html(report)});
@@ -101,19 +132,28 @@ try{
  else if(Object.hasOwn(usage,cmd)&&args.length===1&&['--help','-h'].includes(args[0]))console.log(help(cmd));
  else if(['--version','-V','-v','version'].includes(cmd)&&args.length===0)console.log(version());
  else if(cmd==='scan'){
-  const file=args[0];if(!file||file.startsWith('--'))throw Error('Usage: node tools/blastmap.mjs scan <config.json> [--out report.html] [--artifact scan.json] [--fail-on high]');const opts=options(args.slice(1));
+  const file=args[0];if(!file||file.startsWith('--'))throw Error('Usage: node tools/blastmap.mjs scan <config.json> [--out report.html] [--artifact scan.json] [--fail-on high] [--summary-json]');const opts=options(args.slice(1));
   const raw=readBoundedUtf8(file,200000);
   const report=scan(JSON.parse(raw));
   if(!writeScanOutputs(opts,report))process.exitCode=1;
   else{
-  console.log(`Review priority ${report.score}/100 · ${report.findings.length} findings · ${report.scoreMath}`);
-  console.log(report.coverage.analyzed+'. '+report.coverage.notAnalyzed);
-  if(report.coverage.toolSelection){const s=report.coverage.toolSelection;console.log('Portable tool selection: '+s.wildcardServers+' wildcard servers; '+s.namedServers+' named-filter servers ('+s.namedEntries+' entries). Names omitted; capabilities remain unknown.');}
-  if(report.coverage.httpAuthHints)console.log(formatHttpAuthHints(report.coverage.httpAuthHints));
-  for(const f of report.findings.slice(0,5))console.log(`${f.severity.toUpperCase()} ${f.title} [${f.fingerprint}]`);
-  if(opts['--fail-on']){if(report.findings.some(f=>ranks[f.severity]>=ranks[opts['--fail-on']]))process.exitCode=2;else if(report.coverage.truncated){console.error('Review coverage truncated; threshold result is inconclusive.');process.exitCode=3;}}
+   const gate=scanGate(report,opts['--fail-on']);
+   if(opts['--summary-json'])console.log(JSON.stringify(scanSummary(report,gate)));
+   else{
+    console.log(`Review priority ${report.score}/100 · ${report.findings.length} findings · ${report.scoreMath}`);
+    console.log(report.coverage.analyzed+'. '+report.coverage.notAnalyzed);
+    if(report.coverage.toolSelection){const s=report.coverage.toolSelection;console.log('Portable tool selection: '+s.wildcardServers+' wildcard servers; '+s.namedServers+' named-filter servers ('+s.namedEntries+' entries). Names omitted; capabilities remain unknown.');}
+    if(report.coverage.httpAuthHints)console.log(formatHttpAuthHints(report.coverage.httpAuthHints));
+    for(const f of report.findings.slice(0,5))console.log(`${f.severity.toUpperCase()} ${f.title} [${f.fingerprint}]`);
+    if(gate.exitCode===3)console.error('Review coverage truncated; threshold result is inconclusive.');
+   }
+   process.exitCode=gate.exitCode;
   }
+ }else if(cmd==='portability'){
+  if(args.length!==1||!args[0]||args[0].startsWith('--'))throw Error('Expected one input file');
+  const {reviewPortability}=await import('./client-portability.mjs');
+  console.log(JSON.stringify(reviewPortability(JSON.parse(readBoundedUtf8(args[0],200000))),null,2));
  }else if(cmd==='diff'){const [a,b]=args;if(args.length!==2||!a||!b)throw Error('Usage: diff <before.json> <after.json>');const before=artifact(a),after=artifact(b);if(before.schemaVersion!==after.schemaVersion||before.rulesVersion!==after.rulesVersion)throw Error('Incompatible report versions');console.log(JSON.stringify({...compare(before,after),coverageLimited:Boolean(before.coverage.truncated||after.coverage.truncated),note:'Fingerprint drift is not proof of remediation; truncated coverage is incomplete.'},null,2));}
  else if(cmd==='report'){const [a,b]=args;if(args.length!==2||!a||!b)throw Error('Usage: report <artifact.json> <output.html>');fs.writeFileSync(b,html(artifact(a)),{flag:'wx'});console.log(`Wrote ${b}`);}
- else throw Error('Usage: scan | diff | report. Static only; no config commands are executed.');
+ else throw Error('Usage: scan | diff | report | portability. Static only; no config commands are executed.');
 }catch(e){console.error(JSON.stringify({error:{code:'SCAN_ERROR',message:'Review failed; check the input format, file limits and output path.'}}));process.exitCode=1;}

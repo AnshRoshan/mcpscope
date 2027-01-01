@@ -133,6 +133,16 @@ export function formatHttpAuthHints(hints){
 }
 export function html(report){
  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const levels=['critical','high','medium','low'];
+ // Sort a presentation-only copy. Do not mutate the artifact or recalculate its score.
+ const groups=levels.map(level=>({level,items:report.findings.filter(f=>f.severity===level).sort((a,b)=>a.fingerprint<b.fingerprint?-1:a.fingerprint>b.fingerprint?1:0)}));
+ const resources=new Map();for(const t of report.triples)if(!resources.has(t.id))resources.set(t.id,t.resource);
+ const index=groups.map(({level,items})=>items.length
+   ? `<a class="count" href="#group-${level}"><span>${level}</span><strong>${items.length}</strong></a>`
+   : `<span class="count"><span>${level}</span><strong>0</strong></span>`).join('');
+ const sections=groups.filter(g=>g.items.length).map(({level,items})=>`<section class="finding-group" aria-labelledby="group-${level}"><header class="group-head"><h3 id="group-${level}" tabindex="-1">${level[0].toUpperCase()+level.slice(1)} severity</h3><p>${items.length} retained</p></header>
+ ${items.map(f=>`<article aria-labelledby="heading-${esc(f.fingerprint)}"><h4 id="heading-${esc(f.fingerprint)}" tabindex="-1">${esc(f.severity.toUpperCase())} · ${esc(f.title)}</h4><p>${esc(f.ruleId)} · ${esc(f.owasp)} · ${esc(f.category)}</p><pre>${f.steps.map(id=>esc(resources.get(id)||'credential reference')).join(' → ')}</pre><p>${esc(f.remediation)}</p><small>Fingerprint: <a class="reference" href="#heading-${esc(f.fingerprint)}">${esc(f.fingerprint)}</a></small></article>`).join('')}
+ <a class="index-return" href="#priority-index">Back to severity index</a></section>`).join('');
  return `<!doctype html>
 <html lang="en">
 <head>
@@ -147,7 +157,7 @@ body{margin:0;background:#0c1117;color:#e3eaf0;font:14px/1.6 system-ui,sans-seri
 main{max-width:1000px;margin:0 auto;padding:clamp(16px,4vw,40px)}
 h1{margin:0 0 12px;font-size:clamp(22px,4vw,30px)}
 h2{margin:24px 0 8px;font-size:20px}
-h3{margin:0 0 8px;font-size:16px}
+h3,h4{margin:0 0 8px;font-size:16px}
 p{margin:8px 0}
 details{margin:12px 0}
 summary{cursor:pointer;color:#7dd3c5;font-weight:600}
@@ -157,11 +167,44 @@ article{min-width:0;border:1px solid #33404d;border-radius:5px;padding:clamp(12p
 pre{color:#7dd3c5;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%;padding:10px;background:#0c1117;border:1px solid #33404d;border-radius:4px;margin:10px 0}
 code,small{color:#93a4b4}
 .warning{padding:10px 12px;border-left:3px solid #efbd75;background:#33291f;color:#f0d5ad}
+
+a{color:#8bdded;text-underline-offset:.18em}
+a:focus-visible,[tabindex="-1"]:focus-visible{outline:2px solid #8bdded;outline-offset:3px}
+.skip{position:absolute;left:12px;top:8px;transform:translateY(-160%);background:#0c1117;padding:6px 12px}
+.skip:focus{transform:none}
+.kicker,.meta{color:#aababf}
+.kicker{font-weight:700;letter-spacing:.1em;text-transform:uppercase;font-size:.78rem;margin-bottom:4px}
+.jump-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(122px,100%),1fr));gap:8px;margin:12px 0}
+.count{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 12px;border:1px solid #3b4958;border-radius:5px;background:#151e27}
+.count span{text-transform:capitalize}.count strong{font-variant-numeric:tabular-nums;font-size:1.15rem}
+.group-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;border-bottom:1px solid #445461;margin-top:24px}
+.group-head h3,.group-head p{margin:6px 0}.group-head p{color:#b7c4d2}
+.index-return{display:inline-block;margin:2px 0 10px}
+.reference{font-family:ui-monospace,monospace}
+.share-note{max-width:72ch;border-left:3px solid #7699a6;padding-left:12px}
+.print-math{display:none}
+@media print{
+ :root{color-scheme:light}
+ @page{margin:14mm}
+ body,main,article,.count,.warning,pre,.skip{background:white!important;color:#121820!important}
+ body{font:10pt/1.4 system-ui,sans-serif}
+ main{max-width:none;margin:0;padding:0}
+ a,code,small,.kicker,.meta,.group-head p{color:#25313c!important}
+ h1{font-size:19pt}h2{font-size:14pt}h3,h4{font-size:11pt}
+ h1,h2,h3,h4,.group-head{break-after:avoid}
+ article{break-inside:avoid;border:1px solid #98a1a8;border-radius:0;padding:7pt;margin:6pt 0}
+ .count{min-height:0;border-color:#98a1a8;padding:3pt 6pt}
+ pre{border-color:#a5adb3;padding:4pt;white-space:pre-wrap}
+ .index-return,.skip,details{display:none}
+ .print-math{display:block;font-size:8pt}
+ .reference,.count{text-decoration:none}
+}
 </style>
 </head>
 <body>
+<a class="skip" href="#priority-index">Skip to severity index</a>
 <main>
-<header><h1>Blastmap / Local report</h1><p>Passive MCP configuration review</p></header>
+<header><p class="kicker">MCPscope · Blastmap</p><h1>Local configuration report</h1><p>Passive MCP configuration review</p><p class="meta">Report schema ${esc(report.schemaVersion)} · Scanner rules ${esc(report.rulesVersion)}</p></header>
 <section aria-labelledby="priority-heading">
 <h2 id="priority-heading">Review priority ${esc(report.score)}/100</h2>
 <p>The score is a sum of heuristic rule weights capped at 100, not a probability of harm or safety certification.</p>
@@ -170,12 +213,15 @@ ${report.coverage.toolSelection?`<p>Portable tool selection: ${esc(report.covera
 ${report.coverage.truncated?'<p class="warning">Coverage was truncated. The displayed findings and priority are incomplete; absence of a rule hit does not establish safety.</p>':''}
 ${report.coverage.httpAuthHints?`<p>${esc(formatHttpAuthHints(report.coverage.httpAuthHints))}</p>`:''}
 <details><summary>Show exact score calculation</summary><p>${esc(report.scoreMath)}</p></details>
+<p class="print-math">Score calculation: ${esc(report.scoreMath)}</p>
 </section>
+<nav aria-labelledby="priority-index"><h2 id="priority-index" tabindex="-1">Severity index</h2><p>Counts refer only to retained findings. Jump to a group to review it.</p><div class="jump-grid">${index}</div></nav>
 <section aria-labelledby="findings-heading">
 <h2 id="findings-heading">Rule findings</h2>
-<p>${esc(report.findings.length)} indicators retained.</p>
-${report.findings.map(f=>`<article><h3>${esc(f.severity.toUpperCase())} · ${esc(f.title)}</h3><p>${esc(f.ruleId)} · ${esc(f.owasp)} · ${esc(f.category)}</p><pre>${f.steps.map(id=>esc(report.triples.find(t=>t.id===id)?.resource||'credential reference')).join(' → ')}</pre><p>${esc(f.remediation)}</p><small>Fingerprint: ${esc(f.fingerprint)}</small></article>`).join('')||'<p>No declared paths matched. This does not establish safety.</p>'}
+<p>${esc(report.findings.length)} indicators retained. Highest severity first; fingerprint order within each group.</p>
+${sections||'<p>No declared paths matched. This does not establish safety.</p>'}
 </section>
+<footer class="share-note"><h2>Before sharing</h2><p>This report can contain tool and resource names and user-supplied text. Review the visible content and any printed copy before sharing. A fingerprint identifies a retained finding, not proof of a live permission or a fixed issue.</p></footer>
 </main>
 </body>
 </html>`;
