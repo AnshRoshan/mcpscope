@@ -13,7 +13,8 @@ function browserPath(){
 }
 test('documented historic batch fixture imports through real generic worker; mixed malformed batch cannot replace prior capture',{timeout:60000},async()=>{
  const fixture=fileURLToPath(new URL('../docs/examples/legacy-batch.jsonl',import.meta.url));
- const input=await readFile(fixture,'utf8');
+ // Deliberately cover Windows-style bytes on every runner. HTML textarea values normalize CRLF to LF.
+ const input=(await readFile(fixture,'utf8')).replace(/\r?\n/g,'\r\n'),display=input.replace(/\r\n/g,'\n');
  const server=await start(0),base='http://127.0.0.1:'+server.address().port;let browser;
  try{
   browser=await chromium.launch({executablePath:browserPath(),headless:true,args:['--disable-background-networking','--disable-component-update','--disable-sync','--no-first-run','--no-default-browser-check','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
@@ -30,8 +31,8 @@ test('documented historic batch fixture imports through real generic worker; mix
   const captures=page.locator('.capture-list .capture-item'),traffic=page.locator('.traffic-table tbody tr');
   const modal=page.getByRole('dialog',{name:'Import capture'}),open=page.locator('.top-actions button');
   await open.click();assert.equal(await modal.locator('#capture-format').inputValue(),'generic');
-  await modal.locator('#capture-file').setInputFiles(fixture);
-  await page.waitForFunction(value=>document.querySelector('#capture-text').value===value,input);
+  await modal.locator('#capture-file').setInputFiles({name:'legacy-batch.jsonl',mimeType:'application/jsonl',buffer:Buffer.from(input,'utf8')});
+  await page.waitForFunction(value=>document.querySelector('#capture-text').value===value,display);
   await modal.locator('#capture-name').fill('Fictional historical batches');
   const accepted=page.waitForResponse(r=>r.url()===base+'/api/capture'&&r.request().method()==='POST');
   await modal.getByRole('button',{name:'Import capture',exact:true}).click();
