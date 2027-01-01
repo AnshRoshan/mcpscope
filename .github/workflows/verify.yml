@@ -89,5 +89,8 @@ jobs:
       - name: Sidebar text contrast
         run: node --test tests/sidebar-contrast.test.mjs
 
+      - name: Static report accessibility
+        run: node --test tests/html-report-accessibility.test.mjs
+
       - name: Verify tracked files are unchanged
         run: git diff --exit-code

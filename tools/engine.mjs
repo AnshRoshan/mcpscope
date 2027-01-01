@@ -82,4 +82,50 @@ export function scan(input){
  return {schemaVersion:1,rulesVersion:VERSION,triples,credentialRefs:refs,findings:findings.sort((a,b)=>a.fingerprint.localeCompare(b.fingerprint)),score:Math.min(100,raw),scoreMath:`min(100, ${findings.map(f=>weights[f.severity]).join(' + ')||'0'}) = ${Math.min(100,raw)}`,coverage:{analyzed:`${names.length} server declarations, ${triples.length} triples`,notAnalyzed:'Server implementations, actual authorization, runtime tools and model behavior were not inspected. No processes started or endpoints contacted.',inferredServers:inferred,truncated:findings.length>=500}};
 }
 export function compare(base,next){const before=new Map(base.findings.map(f=>[f.fingerprint,f]));const after=new Map(next.findings.map(f=>[f.fingerprint,f]));return {resolved:[...before.keys()].filter(k=>!after.has(k)),new:[...after.keys()].filter(k=>!before.has(k)),persisted:[...after.keys()].filter(k=>before.has(k)),scoreDelta:next.score-base.score};}
-export function html(report){const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));return `<!doctype html><html lang="en"><meta charset="utf-8"><title>Blastmap local report</title><style>body{font:14px system-ui;background:#0c1117;color:#e3eaf0;max-width:1000px;margin:40px auto;padding:16px}article{border:1px solid #33404d;padding:16px;margin:12px 0}code,pre{color:#7dd3c5}small{color:#93a4b4}</style><h1>Blastmap / Local report</h1><h2>Review priority ${esc(report.score)}/100</h2><p>${esc(report.scoreMath)}</p><p>${esc(report.coverage.analyzed)}. ${esc(report.coverage.notAnalyzed)}</p>${report.findings.map(f=>`<article><strong>${esc(f.severity.toUpperCase())} · ${esc(f.title)}</strong><p>${esc(f.ruleId)} · ${esc(f.owasp)} · ${esc(f.category)}</p><pre>${f.steps.map(id=>esc(report.triples.find(t=>t.id===id)?.resource||'credential reference')).join(' → ')}</pre><p>${esc(f.remediation)}</p><small>${esc(f.fingerprint)}</small></article>`).join('')||'<p>No declared paths matched. This does not establish safety.</p>'}</html>`;}
+export function html(report){
+ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Blastmap local report</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:#0c1117;color:#e3eaf0;font:14px/1.6 system-ui,sans-serif;overflow-wrap:anywhere}
+main{max-width:1000px;margin:0 auto;padding:clamp(16px,4vw,40px)}
+h1{margin:0 0 12px;font-size:clamp(22px,4vw,30px)}
+h2{margin:24px 0 8px;font-size:20px}
+h3{margin:0 0 8px;font-size:16px}
+p{margin:8px 0}
+details{margin:12px 0}
+summary{cursor:pointer;color:#7dd3c5;font-weight:600}
+summary:focus-visible{outline:2px solid #7dd3c5;outline-offset:3px}
+section{min-width:0}
+article{min-width:0;border:1px solid #33404d;border-radius:5px;padding:clamp(12px,3vw,18px);margin:12px 0;background:#151e27}
+pre{color:#7dd3c5;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%;padding:10px;background:#0c1117;border:1px solid #33404d;border-radius:4px;margin:10px 0}
+code,small{color:#93a4b4}
+.warning{padding:10px 12px;border-left:3px solid #efbd75;background:#33291f;color:#f0d5ad}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Blastmap / Local report</h1><p>Passive MCP configuration review</p></header>
+<section aria-labelledby="priority-heading">
+<h2 id="priority-heading">Review priority ${esc(report.score)}/100</h2>
+<p>The score is a sum of heuristic rule weights capped at 100, not a probability of harm or safety certification.</p>
+<p>${esc(report.coverage.analyzed)}. ${esc(report.coverage.notAnalyzed)}</p>
+${report.coverage.truncated?'<p class="warning">Coverage was truncated. The displayed findings and priority are incomplete; absence of a rule hit does not establish safety.</p>':''}
+<details><summary>Show exact score calculation</summary><p>${esc(report.scoreMath)}</p></details>
+</section>
+<section aria-labelledby="findings-heading">
+<h2 id="findings-heading">Rule findings</h2>
+<p>${esc(report.findings.length)} indicators retained.</p>
+${report.findings.map(f=>`<article><h3>${esc(f.severity.toUpperCase())} · ${esc(f.title)}</h3><p>${esc(f.ruleId)} · ${esc(f.owasp)} · ${esc(f.category)}</p><pre>${f.steps.map(id=>esc(report.triples.find(t=>t.id===id)?.resource||'credential reference')).join(' → ')}</pre><p>${esc(f.remediation)}</p><small>Fingerprint: ${esc(f.fingerprint)}</small></article>`).join('')||'<p>No declared paths matched. This does not establish safety.</p>'}
+</section>
+</main>
+</body>
+</html>`;
+}
