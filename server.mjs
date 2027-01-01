@@ -94,14 +94,14 @@ export async function start(port=defaultPort,{bodyTimeoutMs=BODY_TIMEOUT_MS,work
    }catch{json(res,503,{error:'Application assets not built. Run bun run build.'});}return;
   }
   if(req.method==='GET'&&url==='/api/health')return json(res,200,{status:'ok',mode:'loopback-only'});
-  if(req.method!=='POST'||!['/api/config-review','/api/capture'].includes(url))return json(res,404,{error:'Not found.'},true);
+  if(req.method!=='POST'||!['/api/config-review','/api/config-baseline','/api/capture'].includes(url))return json(res,404,{error:'Not found.'},true);
   const contentType=singleHeader(req,'content-type')?.split(';')[0].trim().toLowerCase();
   if(singleHeader(req,'origin')!=='http://'+authority||contentType!=='application/json')return json(res,403,{error:'Only same-origin JSON review requests are allowed.'},true);
   if(active)return json(res,429,{error:'A review is already running. Retry shortly.'},true);
   active=true;
   const controller=new AbortController();const onClose=()=>{if(!res.writableEnded)controller.abort();};res.once('close',onClose);
   try{
-   const kind=url==='/api/config-review'?'config':'capture';const limit=kind==='config'?200000:2*1024*1024;
+   const kind=url==='/api/config-review'?'config':url==='/api/config-baseline'?'baseline':'capture';const limit=kind==='config'?200000:kind==='baseline'?1024*1024:2*1024*1024;
    if(Number(req.headers['content-length'])>limit)return json(res,413,{error:'Request exceeds byte limit.'},true);
    const body=await read(req,limit,bodyTimeoutMs);
    const result=await isolated(kind,body,controller.signal,workerTimeoutMs);

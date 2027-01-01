@@ -1,6 +1,7 @@
 import {parentPort,workerData} from 'node:worker_threads';
 import {parseCapture, parseRecordedScope, inspectTools, inspectResults, redact} from './src/lib/analysis.ts';
 import {scan} from './tools/engine.mjs';
+import {projectBaseline} from './tools/artifact.mjs';
 import {normalizeMcporterRecording} from './src/lib/mcporter.ts';
 function bound(root){
  const stack=[[root,0]];let count=0;
@@ -11,6 +12,8 @@ try{
  let result;
  if(workerData.kind==='config'){
   const value=JSON.parse(workerData.body);bound(value);result=scan(value);
+ }else if(workerData.kind==='baseline'){
+  const value=JSON.parse(workerData.body);bound(value);result=projectBaseline(value);
  }else if(workerData.kind==='capture'){
   const {name,text,format}=JSON.parse(workerData.body);
   if(typeof name!=='string'||!name.trim()||typeof text!=='string')throw Error('A capture name and valid JSON/JSONL are required.');
@@ -35,7 +38,10 @@ try{
   }
  }else throw Error('Unknown review type.');
  parentPort.postMessage({ok:true,data:result});
-}catch{
+}catch(error){
  // Never echo parser errors that may contain the user's input.
- parentPort.postMessage({ok:false,error:workerData.kind==='config'?'Configuration could not be reviewed. Check valid JSON, supported object shape, and review limits.':'Capture could not be reviewed. Check valid JSON or JSONL, supported structure, and review limits.'});
+ const message=workerData.kind==='config'?'Configuration could not be reviewed. Check valid JSON, supported object shape, and review limits.':
+  workerData.kind==='baseline'?(error?.message==='Incompatible report versions'?'Saved review rules version is incompatible with the current scanner.':'Saved review could not be validated. Check valid JSON, supported artifact structure, and review limits.'):
+  'Capture could not be reviewed. Check valid JSON or JSONL, supported structure, and review limits.';
+ parentPort.postMessage({ok:false,error:message});
 }

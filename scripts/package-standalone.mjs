@@ -10,7 +10,7 @@ const out=resolve(args[1]||join(root,'dist',`mcpscope-local-${manifest.version}`
 // Refuse overwriting any existing folder, even if a previous package was interrupted.
 await mkdir(out,{recursive:false});
 const files=new Map([
- ['scripts/verify-package.mjs','verify-package.mjs'],['server.mjs','server.mjs'],['index.html','index.html'],['dist/main.js','dist/main.js'],['dist/review-worker.mjs','review-worker.mjs'],['src/app/globals.css','src/app/globals.css'],['tools/blastmap.mjs','tools/blastmap.mjs'],['tools/engine.mjs','tools/engine.mjs'],['src/lib/redaction.mjs','src/lib/redaction.mjs'],['LICENSE','LICENSE']
+ ['scripts/verify-package.mjs','verify-package.mjs'],['server.mjs','server.mjs'],['index.html','index.html'],['dist/main.js','dist/main.js'],['dist/review-worker.mjs','review-worker.mjs'],['src/app/globals.css','src/app/globals.css'],['tools/blastmap.mjs','tools/blastmap.mjs'],['tools/engine.mjs','tools/engine.mjs'],['tools/artifact.mjs','tools/artifact.mjs'],['src/lib/redaction.mjs','src/lib/redaction.mjs'],['LICENSE','LICENSE']
 ]);
 const hashes={};
 async function record(path){const data=await readFile(join(out,path));hashes[path]=createHash('sha256').update(data).digest('hex');}

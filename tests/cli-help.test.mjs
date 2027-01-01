@@ -46,7 +46,7 @@ test('source and portable copies identify package and scanner rules versions ind
  }
  // Copy the Node-only CLI files as the standalone packager does; no dependencies or package.json.
  const portable=join(cwd,'portable');
- for(const file of ['tools/blastmap.mjs','tools/engine.mjs','src/lib/redaction.mjs']){
+ for(const file of ['tools/blastmap.mjs','tools/engine.mjs','tools/artifact.mjs','src/lib/redaction.mjs']){
   await mkdir(dirname(join(portable,file)),{recursive:true});await copyFile(join(root,file),join(portable,file));
  }
  const pc=join(portable,'tools','blastmap.mjs');
