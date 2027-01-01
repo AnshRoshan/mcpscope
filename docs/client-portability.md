@@ -1,6 +1,6 @@
 # Can I reuse this configuration in another client?
 
-**Availability:** current source and later portable packages that explicitly include this workflow. Not in the v0.1.0-preview.4 ZIP.
+**Availability:** current source and later portable packages that explicitly include this workflow. Not in the v0.1.0-preview.5 ZIP.
 
 A standard MCP protocol does not imply a standard client settings file. A server definition that works in an editor can stop prompting for input or stop enforcing a sandbox when moved. Before changing a configuration, run the offline field-level preflight against the **common portable Copilot JSON** shape:
 

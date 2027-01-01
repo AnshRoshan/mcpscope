@@ -1,6 +1,6 @@
 # Offline automation with a count-only scan summary
 
-**Availability:** current source and later portable packages that explicitly include this workflow. Not in the v0.1.0-preview.4 ZIP.
+**Availability:** current source and later portable packages that explicitly include this workflow. Not in the v0.1.0-preview.5 ZIP.
 
 From the source checkout, try the fictional review:
 

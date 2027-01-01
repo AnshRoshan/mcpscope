@@ -14,7 +14,7 @@ Actual v0.1.0-preview.2 screenshots using fictional example data only.
 
 ## What you can do (current source)
 
-The table describes repository source. The preview.4 ZIP includes explicit MCPorter scoped import and saved-review baseline import. Newer source workflows include [saved capture surfaces](docs/saved-surfaces.md), [client portability preflight](docs/client-portability.md), [count-only scan automation](docs/cli-automation.md), and [offline capture summary CLI](docs/offline-capture-cli.md). Source also adds [recorded-call schema evidence](docs/recorded-call-evidence.md), [count-only printable capture handoffs](docs/capture-handoff.md), [severity-indexed static reports](docs/static-report-handoff.md), and a [fictional inventory investigation tutorial](docs/examples/incident-inventory/README.md). These additions are not included in the preview.4 ZIP; build from source or use a later portable release that explicitly includes them.
+The table describes repository source. The preview.5 ZIP includes explicit MCPorter scoped import, saved-review baseline import, [saved capture surfaces](docs/saved-surfaces.md), and count-only HTTP declaration hints. Newer source workflows include [client portability preflight](docs/client-portability.md), [count-only scan automation](docs/cli-automation.md), and [offline capture summary CLI](docs/offline-capture-cli.md). Source also adds [recorded-call schema evidence](docs/recorded-call-evidence.md), [count-only printable capture handoffs](docs/capture-handoff.md), [severity-indexed static reports](docs/static-report-handoff.md), and a [fictional inventory investigation tutorial](docs/examples/incident-inventory/README.md). These additions are not included in the preview.5 ZIP; build from source or use a later portable release that explicitly includes them.
 
 | Workflow | Evidence |
 | --- | --- |
@@ -27,7 +27,7 @@ The table describes repository source. The preview.4 ZIP includes explicit MCPor
 
 ## Quick start (portable preview)
 
-**[Download MCPscope v0.1.0-preview.4](https://github.com/AnshRoshan/mcpscope/releases/download/v0.1.0-preview.4/MCPscope-v0.1.0-preview.4.zip)** (237 KB).
+**[Download MCPscope v0.1.0-preview.5](https://github.com/AnshRoshan/mcpscope/releases/download/v0.1.0-preview.5/MCPscope-v0.1.0-preview.5.zip)** (242 KB).
 
 1. Install [Node.js 24 or newer](https://nodejs.org/) if needed.
 2. Extract the named portable ZIP into a new folder. The automatically generated GitHub “Source code” ZIP is not the runnable package.
@@ -40,7 +40,7 @@ The table describes repository source. The preview.4 ZIP includes explicit MCPor
 
 5. Open **http://127.0.0.1:4317** and load the fictional configuration example. Stop the server with Ctrl+C.
 
-No Bun, npm install, database, API keys or accounts are required for the portable preview. The v0.1.0-preview.4 source passed the full verification gate on Windows, Ubuntu and macOS; the exact published ZIP was independently smoke-tested on Windows and Linux x86-64. The [release page](https://github.com/AnshRoshan/mcpscope/releases/tag/v0.1.0-preview.4) includes the asset SHA-256 for integrity verification.
+No Bun, npm install, database, API keys or accounts are required for the portable preview. The v0.1.0-preview.5 source passed the full verification gate on Windows, Ubuntu and macOS; the exact published ZIP was independently smoke-tested on Windows and Linux x86-64. The [release page](https://github.com/AnshRoshan/mcpscope/releases/tag/v0.1.0-preview.5) includes the asset SHA-256 for integrity verification.
 
 ## Quick start (build from source)
 
@@ -110,7 +110,7 @@ bun install --frozen-lockfile --ignore-scripts
 bun run verify
 ```
 
-The full gate runs unit tests, TypeScript, both production bundles, actual local HTTP boundary and worker checks, offline CLI checks, isolated Node-only package verification and real Chromium acceptance. Set `CHROME_PATH` to an already-installed Chromium-family browser if necessary; the tests do not download a browser, use real data, or contact configured MCP servers. Windows local acceptance includes desktop and compact mobile viewports, sample workflows, export equality and clearing, stale file reads, request limits, schema checks, and absence of outbound page requests. The v0.1.0-preview.4 full gate passed on hosted Windows, Ubuntu and macOS. The exact published ZIP was independently smoke-tested on Windows and Linux x86-64.
+The full gate runs unit tests, TypeScript, both production bundles, actual local HTTP boundary and worker checks, offline CLI checks, isolated Node-only package verification and real Chromium acceptance. Set `CHROME_PATH` to an already-installed Chromium-family browser if necessary; the tests do not download a browser, use real data, or contact configured MCP servers. Windows local acceptance includes desktop and compact mobile viewports, sample workflows, export equality and clearing, stale file reads, request limits, schema checks, and absence of outbound page requests. The v0.1.0-preview.5 full gate passed on hosted Windows, Ubuntu and macOS. The exact published ZIP was independently smoke-tested on Windows and Linux x86-64.
 
 For contributor guidance, see [Contributing](docs/CONTRIBUTING.md).
 
