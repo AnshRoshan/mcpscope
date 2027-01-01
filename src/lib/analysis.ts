@@ -33,7 +33,7 @@ export function redact(value:unknown, key = ''):unknown {
 }
 function record(v:unknown): Record<string,unknown> { return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string,unknown> : {}; }
 export type SurfaceCoverage='observed'|'pagination-observed'|'unknown';
-export function parseCapture(text:string): {frames:Frame[]; tools:Tool[]; anomalies:string[];surfaceCoverage:SurfaceCoverage} {
+export function parseCapture(text:string): {frames:Frame[]; tools:Tool[]; anomalies:string[];surfaceObserved:boolean;surfaceCoverage:SurfaceCoverage} {
   if (new TextEncoder().encode(text).length > 1_048_576) throw new Error('Capture exceeds 1 MiB. Split the file and import each part separately.');
   const input = text.trim();
   if (!input) throw new Error('Paste a tools/list response, a tool array, or newline-delimited JSON-RPC messages.');
@@ -47,6 +47,8 @@ export function parseCapture(text:string): {frames:Frame[]; tools:Tool[]; anomal
   // preserve its value separately or claim completeness just because a terminal
   // page appears later in a capture without proven direction/session continuity.
   let paginationObserved=false;
+  // Observing an explicit empty catalog is not the same as observing no catalog.
+  let surfaceObserved=false;
   const observeCursor=(value:Record<string,unknown>,key:string)=>{
     const seen=has(value,key)&&value[key]!==null&&value[key]!==undefined;
     if(seen)paginationObserved=true;
@@ -55,6 +57,7 @@ export function parseCapture(text:string): {frames:Frame[]; tools:Tool[]; anomal
   const cursorRequests=new Set<number>();
   const repeatedCatalogs=new Set<string>();
   function observeCatalog(definitions:unknown[],paged:boolean){
+    surfaceObserved=true;
     // Repeated identical decoded, unpaginated catalog arrays are redundant
     // surface observations, not extra tool definitions. Do not collapse
     // individual names across distinct catalogs, known pages or duplicates
@@ -126,9 +129,9 @@ export function parseCapture(text:string): {frames:Frame[]; tools:Tool[]; anomal
     if(presentResult&&frame.method==='tools/list'&&Array.isArray(resultTools)){observeCatalog(resultTools,observeCursor(result,'nextCursor')||cursorRequests.has(frame.ordinal));}
     pending.delete(pairKey);
   }
-  if (!frames.length && !tools.length) throw new Error('No JSON-RPC messages or tool definitions found. Paste a tools/list result or JSONL frames.');
+  if (!frames.length && !surfaceObserved) throw new Error('No JSON-RPC messages or tool definitions found. Paste a tools/list result or JSONL frames.');
   if(tools.length>1000)throw Error('Capture tool limit exceeded.');
-  return redact({frames,tools,anomalies,surfaceCoverage:paginationObserved?'pagination-observed':'observed'}) as {frames:Frame[];tools:Tool[];anomalies:string[];surfaceCoverage:SurfaceCoverage};
+  return redact({frames,tools,anomalies,surfaceObserved,surfaceCoverage:paginationObserved?'pagination-observed':surfaceObserved?'observed':'unknown'}) as {frames:Frame[];tools:Tool[];anomalies:string[];surfaceObserved:boolean;surfaceCoverage:SurfaceCoverage};
 }
 export function inspectTools(tools:Tool[]): {violations:Violation[]; findings:{tool:string;severity:string;rule:string;reason:string}[]} {
   const ajv=reviewValidator();

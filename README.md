@@ -4,6 +4,14 @@ A local-first workbench for reviewing Model Context Protocol (MCP) configuration
 
 **MCPscope never executes declared MCP commands, connects to configured servers, or replays imported calls.** Designed for a trusted, single-user machine and fictional or authorized sanitized inputs. No accounts, database, API keys, external fonts, analytics or cloud deployment required.
 
+## See the workbench
+
+Actual v0.1.0-preview.2 screenshots using fictional example data only.
+
+![MCPscope configuration review showing six heuristic findings, priority math and one of two matching tool names](docs/images/configuration-review.jpg)
+
+![MCPscope traffic capture showing two matched frames, one pending call and observed durations](docs/images/recorded-traffic.jpg)
+
 ## What you can do
 
 | Workflow | Evidence |
@@ -60,6 +68,8 @@ bun run package:local
 ```
 
 The resulting `dist/mcpscope-local-0.1.0/` includes the bundled browser and review worker, local server, CLI, license/third-party notices and SHA-256 file manifest. Copy or extract that folder on a machine with Node.js 24+, then run `node server.mjs` from it. No Bun or `npm install` required to use a prebuilt folder. Packaging refuses existing output directories; use `bun run build:standalone` and `node scripts/package-standalone.mjs --out NEW_DIRECTORY` for another package. Hashes verify file integrity, not authenticity or code signing.
+
+See [input compatibility](docs/compatibility.md) for supported client JSON shapes, native selection metadata and current capture limitations.
 
 ## CLI static preflight
 

@@ -44,6 +44,11 @@ function configuration(input){
   if(Object.hasOwn(server,'env')&&!object(server.env))throw Error('Invalid environment declaration');
   if(!Object.hasOwn(server,'tools'))continue; // Unknown capabilities remain an inferred finding.
   if(!Array.isArray(server.tools)||server.tools.length>200)throw Error('Invalid tool declarations');
+  // Portable client string filters are not evidence of a tool catalog or actual grants.
+  if(server.tools.length&&server.tools.every(nonblank)){
+   if(!Object.hasOwn(input,'mcpServers')||server.tools.some(name=>name.trim()!==name)||new Set(server.tools).size!==server.tools.length||(server.tools.includes('*')&&server.tools.length!==1))throw Error('Invalid portable tool selection');
+   continue;
+  }
   for(const tool of server.tools){
    if(!object(tool)||!nonblank(tool.name))throw Error('Malformed tool declaration');
    if(Object.hasOwn(tool,'scope')&&!nonblank(tool.scope))throw Error('Invalid tool scope');
@@ -58,10 +63,12 @@ function configuration(input){
 export function scan(input){
  const servers=configuration(input);
  const names=Object.keys(servers).sort(); if(names.length>100) throw Error('Too many servers (limit 100)');
- const triples=[], refs=[]; let inferred=0;
+ const triples=[], refs=[]; let inferred=0;const toolSelection={wildcardServers:0,namedServers:0,namedEntries:0};
  for(const serverName of names){
   const s=servers[serverName]; if(!s || typeof s!=='object' || Array.isArray(s)) throw Error('Invalid server declaration');
-  const name=clean(serverName); const tools=Array.isArray(s.tools)?s.tools:[];
+  const name=clean(serverName); const selection=Array.isArray(s.tools)&&s.tools.length>0&&s.tools.every(nonblank);
+  if(selection){if(s.tools[0]==='*')toolSelection.wildcardServers++;else{toolSelection.namedServers++;toolSelection.namedEntries+=s.tools.length;}}
+  const tools=Array.isArray(s.tools)&&!selection?s.tools:[];
   if(tools.length>200) throw Error('Too many tools (limit 200 per server)');
   const add=(tool,verb,scope,origin,annotation,explicitTool=false)=>{const resource=`${name}/${clean(tool)}`; const safeScope=clean(scope); const id=hash(`${resource}|${verb}|${safeScope}`); triples.push({id,subject:'agent',action:verb,resource,scope:safeScope,origin,...(explicitTool&&tool&&clean(tool)===tool?{toolName:tool}:{}),annotation:annotation===true?'readOnlyHint:true':undefined});};
   for(const t of tools){if(typeof t?.name!=='string') continue; add(t.name,action(t.name),typeof t.scope==='string'?t.scope:'*','declared',t.annotations?.readOnlyHint,true);}
@@ -81,7 +88,7 @@ export function scan(input){
  egress: for(const ref of refs.filter(r=>r.kind==='credential')) for(const sink of egressSinks){if(truncated)break egress;emit('credential-egress',[{id:hash(`credential:${ref.server}:${ref.name}`),resource:`credential:${ref.name}`,action:'read',scope:'reference'},sink]);}
  for(const t of triples){if(truncated)break;if(t.scope==='*' && t.origin==='declared') emit('broad-scope',[t]); if(t.action==='delete')emit('unbounded-execute',[t]);if(t.annotation && ['write','send','delete'].includes(t.action))emit('annotation-conflict',[t]);if(t.action==='unknown')emit(t.resource.endsWith('package_command')?'unpinned-package':'unknown-tool',[t]);if(t.action==='network')emit('remote-transport',[t]);}
  const weights={critical:25,high:15,medium:7,low:2}; const raw=findings.reduce((n,f)=>n+weights[f.severity],0);
- return {schemaVersion:1,rulesVersion:VERSION,triples,credentialRefs:refs,findings:findings.sort((a,b)=>a.fingerprint.localeCompare(b.fingerprint)),score:Math.min(100,raw),scoreMath:`min(100, ${findings.map(f=>weights[f.severity]).join(' + ')||'0'}) = ${Math.min(100,raw)}`,coverage:{analyzed:`${names.length} server declarations, ${triples.length} triples`,notAnalyzed:'Server implementations, actual authorization, runtime tools and model behavior were not inspected. No processes started or endpoints contacted.',inferredServers:inferred,truncated}};
+ return {schemaVersion:1,rulesVersion:VERSION,triples,credentialRefs:refs,findings:findings.sort((a,b)=>a.fingerprint.localeCompare(b.fingerprint)),score:Math.min(100,raw),scoreMath:`min(100, ${findings.map(f=>weights[f.severity]).join(' + ')||'0'}) = ${Math.min(100,raw)}`,coverage:{analyzed:`${names.length} server declarations, ${triples.length} triples`,notAnalyzed:'Server implementations, actual authorization, runtime tools and model behavior were not inspected. No processes started or endpoints contacted.',inferredServers:inferred,truncated,...(toolSelection.wildcardServers||toolSelection.namedServers?{toolSelection}:{})}};
 }
 export function compare(base,next){const before=new Map(base.findings.map(f=>[f.fingerprint,f]));const after=new Map(next.findings.map(f=>[f.fingerprint,f]));return {resolved:[...before.keys()].filter(k=>!after.has(k)),new:[...after.keys()].filter(k=>!before.has(k)),persisted:[...after.keys()].filter(k=>before.has(k)),scoreDelta:next.score-base.score};}
 export function html(report){
@@ -119,6 +126,7 @@ code,small{color:#93a4b4}
 <h2 id="priority-heading">Review priority ${esc(report.score)}/100</h2>
 <p>The score is a sum of heuristic rule weights capped at 100, not a probability of harm or safety certification.</p>
 <p>${esc(report.coverage.analyzed)}. ${esc(report.coverage.notAnalyzed)}</p>
+${report.coverage.toolSelection?`<p>Portable tool selection: ${esc(report.coverage.toolSelection.wildcardServers)} wildcard servers; ${esc(report.coverage.toolSelection.namedServers)} named-filter servers (${esc(report.coverage.toolSelection.namedEntries)} entries). Names omitted. Filters are not observed tools or verified permissions; capabilities remain unknown.</p>`:''}
 ${report.coverage.truncated?'<p class="warning">Coverage was truncated. The displayed findings and priority are incomplete; absence of a rule hit does not establish safety.</p>':''}
 <details><summary>Show exact score calculation</summary><p>${esc(report.scoreMath)}</p></details>
 </section>
