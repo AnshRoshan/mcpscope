@@ -10,7 +10,8 @@ Review the JSON report in this order:
 | --- | --- |
 | `schemaVersion`, `rulesVersion` | Compare artifacts using matching versions. |
 | `coverage.analyzed`, `coverage.notAnalyzed` | Read both. The scanner has not inspected server implementations, live permissions, actual runtime tools or model behavior. |
-| `coverage.inferredServers` | Number of server declarations without a nonempty tools array; the scanner inserts an inferred unknown capability, not evidence of a specific tool. |
+| `coverage.inferredServers` | Number of server declarations without a nonempty object tool catalog; the scanner inserts an inferred unknown capability, not evidence of a specific tool. |
+| `coverage.toolSelection` (optional) | Portable root `mcpServers` nonempty string filters: wildcard server count, named-filter server count and total named entries. All selection names omitted. Filters are not tool definitions or verified permissions. Empty arrays remain ambiguous and capabilities unknown. |
 | `coverage.truncated` | At least one distinct finding was omitted by the cap (older previews conservatively flag reaching the cap). Results and drift are incomplete. False means no omitted distinct finding was detected, not that runtime coverage is complete. |
 | `triples[].origin`, `scope` | Declared/inferred surface, not proven grants. Actions are inferred from names, and an omitted tool scope becomes `*`. |
 | `credentialRefs[].name`, `lifetime` | Names of declared environment references; lifetime is unknown. No claim about valid or used credentials. |

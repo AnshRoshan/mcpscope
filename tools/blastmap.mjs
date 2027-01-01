@@ -26,6 +26,10 @@ function artifact(path){
  if(!record(value)||value.schemaVersion!==1||!bounded(value.rulesVersion,64)||!integer(value.score,100)||!bounded(value.scoreMath,4096)||!array(value.findings,500)||!array(value.triples,1000)||!array(value.credentialRefs,500)||!record(value.coverage))invalid();
  const coverage=value.coverage;
  if(!bounded(coverage.analyzed,2048)||!bounded(coverage.notAnalyzed,2048)||!integer(coverage.inferredServers,100)||typeof coverage.truncated!=='boolean'||(coverage.truncated&&value.findings.length!==500))invalid();
+ if(coverage.toolSelection!==undefined){
+  const s=coverage.toolSelection;
+  if(!record(s)||Object.keys(s).length!==3||!integer(s.wildcardServers,100)||!integer(s.namedServers,100)||!integer(s.namedEntries,20000)||s.wildcardServers+s.namedServers<1||s.wildcardServers+s.namedServers>coverage.inferredServers||s.namedEntries<s.namedServers||s.namedEntries>s.namedServers*200)invalid();
+ }
  const ids=new Set();
  for(const t of value.triples){
   if(!record(t)||!fingerprint(t.id)||t.subject!=='agent'||!['read','write','send','delete','network','unknown'].includes(t.action)||!bounded(t.resource,512)||!bounded(t.scope,512,0)||!['declared','inferred'].includes(t.origin)||(t.toolName!==undefined&&!bounded(t.toolName,512))||(t.annotation!==undefined&&t.annotation!=='readOnlyHint:true'))invalid();
@@ -138,6 +142,7 @@ try{
   else{
   console.log(`Review priority ${report.score}/100 · ${report.findings.length} findings · ${report.scoreMath}`);
   console.log(report.coverage.analyzed+'. '+report.coverage.notAnalyzed);
+  if(report.coverage.toolSelection){const s=report.coverage.toolSelection;console.log('Portable tool selection: '+s.wildcardServers+' wildcard servers; '+s.namedServers+' named-filter servers ('+s.namedEntries+' entries). Names omitted; capabilities remain unknown.');}
   for(const f of report.findings.slice(0,5))console.log(`${f.severity.toUpperCase()} ${f.title} [${f.fingerprint}]`);
   if(opts['--fail-on']){if(report.findings.some(f=>ranks[f.severity]>=ranks[opts['--fail-on']]))process.exitCode=2;else if(report.coverage.truncated){console.error('Review coverage truncated; threshold result is inconclusive.');process.exitCode=3;}}
   }

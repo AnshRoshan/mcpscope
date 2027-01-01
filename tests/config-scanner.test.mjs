@@ -43,7 +43,7 @@ test('supported config wrappers yield identical static evidence',async()=>isolat
  }
 }));
 test('malformed explicit tool declarations never pass the high threshold as clean',async()=>isolated(async scan=>{
- for(const tools of [[{}],[null],['write_file'],[{name:''}],[{name:'  '}],[{name:'read_file'},{}],{read_file:{}},null,[{name:'read_file',scope:[]}],[{name:'read_file',annotations:{readOnlyHint:'true'}}]]){
+ for(const tools of [[{}],[null],['write_file',{name:'read_file'}],[{name:''}],[{name:'  '}],[{name:'read_file'},{}],{read_file:{}},null,[{name:'read_file',scope:[]}],[{name:'read_file',annotations:{readOnlyHint:'true'}}]]){
   const x=await scan({mcpServers:{fixture:{tools}}});
   assert.equal(x.status,1,JSON.stringify(tools));assert.equal(x.report,null);
  }
