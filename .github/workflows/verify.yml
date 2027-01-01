@@ -160,11 +160,17 @@ jobs:
       - name: Browser-only client configuration portability preflight
         run: node --test tests/client-portability.browser.test.mjs
 
+      - name: Explicit native Codex TOML browser inventory
+        run: node --test tests/codex-config.browser.test.mjs
+
       - name: Local traffic investigation workflow
         run: node --test tests/traffic-investigator.browser.test.mjs
 
       - name: Recorded-call schema evidence user workflow
         run: node --test tests/schema-evidence-panel.browser.test.mjs
+
+      - name: Paged retained tool catalog navigation
+        run: node --test tests/tool-catalog.browser.test.mjs
 
       - name: Fictional inventory incident walkthrough
         run: node --test tests/inventory-investigation.browser.test.mjs
@@ -186,6 +192,12 @@ jobs:
 
       - name: Verify bounded native Codex TOML preflight in the Node-only package
         run: node --test tests/codex-config-standalone.test.mjs
+
+      - name: Reproduce the packaged fictional offline examples
+        run: node --test tests/portable-examples.test.mjs
+
+      - name: Strict scoped relative timeline
+        run: node --test tests/relative-timeline.browser.test.mjs
 
       - name: Verify tracked files are unchanged
         run: git diff --exit-code

@@ -65,8 +65,11 @@ test('occupied loopback port requests are actionable and never contact or termin
 }));
 test('missing portable worker fails before launch or port probing, without a misleading readiness message',async()=>isolated(async(tmp,out)=>{
  const launch=join(out,'launch.mjs'),port=await freePort();
- await rename(join(out,'review-worker.mjs'),join(out,'review-worker.disabled'));
- for(const args of [['--check','--port',String(port)],['--port',String(port)]])refusal(node([launch,...args],tmp),/Package file missing, empty or linked: review-worker\.mjs/);
+ for(const file of ['review-worker.mjs','tools/codex-config-client.mjs','tools/codex-config-worker.mjs']){
+  const required=join(out,file),moved=required+'.disabled';await rename(required,moved);
+  try{for(const args of [['--check','--port',String(port)],['--port',String(port)]])refusal(node([launch,...args],tmp),new RegExp('Package file missing, empty or linked: '+file.replaceAll('.','\\.')));}
+  finally{await rename(moved,required);}
+ }
  const rebind=await bind(port);await close(rebind);
 }));
 
@@ -94,6 +97,8 @@ test('real foreground portable launcher starts the existing local workbench from
   const page=await fetch(base+'/',{signal:AbortSignal.timeout(8000)});assert.equal(page.status,200);assert.match(page.headers.get('content-security-policy'),/connect-src 'self'/);
   const review=await fetch(base+'/api/config-review',{method:'POST',headers:{origin:base,'content-type':'application/json'},body:'{"mcpServers":{}}',signal:AbortSignal.timeout(8000)});
   assert.equal(review.status,200);assert.equal((await review.json()).score,0);
+  const native=await fetch(base+'/api/codex-config',{method:'POST',headers:{origin:base,'content-type':'application/toml'},body:'[mcp_servers.fixture]\ncommand="fictional-command"\nenabled_tools=[]',signal:AbortSignal.timeout(8000)});
+  assert.equal(native.status,200);const inventory=await native.json();assert.equal(inventory.format,'codex-mcp-toml-declaration-inventory');assert.deepEqual(inventory.transport,{stdio:1,http:0});assert.equal(inventory.toolSelection.emptyAllowListServers,1);assert.ok(!Object.hasOwn(inventory,'score'));assert.doesNotMatch(JSON.stringify(inventory),/fictional-command/);
   const forbidden=await fetch(base+'/api/config-review',{method:'POST',headers:{origin:'https://fixture.invalid','content-type':'application/json'},body:'{"mcpServers":{}}'});
   assert.equal(forbidden.status,403);
   assert.ok(stdout.includes('MCPscope local workbench: '+base));

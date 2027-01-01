@@ -4,10 +4,11 @@ import {constants,existsSync,openSync,fstatSync,readSync,closeSync,lstatSync,wri
 import {Worker} from 'node:worker_threads';
 
 const help = `Offline capture review · Node.js 24+
-  node tools/capture-review.mjs <local-input-file> [--format generic|mcporter] [--out <new-summary.json>]
+  node tools/capture-review.mjs <local-input-file> [--format generic|mcporter] [--summary-version 1|2] [--out <new-summary.json>]
   node tools/capture-review.mjs --help
 
 generic (default): sanitized MCP JSON or JSONL. mcporter: explicit MCPorter NDJSON; no format autodetection.
+Default summary 1 is unchanged. Explicit --summary-version 2 adds per-scope request-input review counts.
 Reads one regular UTF-8 file up to 1 MiB. Reviews it in a bounded local worker; starts no server.
 Writes one count-only JSON summary to stdout or, with --out, to a new file in an existing directory.
 No call arguments, names, raw server identifiers, schemas or detailed findings are exported.
@@ -32,11 +33,12 @@ function local(path){
 }
 function parse(args){
   if(!local(args[0])||args.length%2!==1)fail('USAGE');
-  const options={format:'generic',out:null},seen=new Set();
+  const options={format:'generic',summaryVersion:1,out:null},seen=new Set();
   for(let i=1;i<args.length;i+=2){
     const key=args[i],v=args[i+1];
     if(seen.has(key))fail('USAGE');seen.add(key);
     if(key==='--format'&&['generic','mcporter'].includes(v))options.format=v;
+    else if(key==='--summary-version'&&['1','2'].includes(v))options.summaryVersion=Number(v);
     else if(key==='--out'&&local(v))options.out=v;
     else fail('USAGE');
   }
@@ -74,7 +76,36 @@ async function review(text,format){
     worker.once('error',refused);worker.once('exit',refused);
   })}finally{clearTimeout(timer);await worker.terminate()}
 }
-function scope(cap,index,format){
+// Count only attributable request-time evidence. The worker reports an optional
+// bounded list keyed by the request's ordinal, local to this one capture scope.
+// Recognized status/reason pairs mirror the browser input-evidence projection;
+// never infer a verdict from protocol status, validator text or absence of notes.
+function inputReviewCounts(cap){
+  const requests=cap.frames.filter(f=>f.method==='tools/call'&&f.status!=='notification');
+  const retainedToolCallRequests=requests.length;
+  const unavailable=()=>({coverage:retainedToolCallRequests?'not-reported':'no-retained-tool-calls',
+    retainedToolCallRequests,reported:0,valid:null,invalid:null,skipped:null,unreported:retainedToolCallRequests});
+  if(!retainedToolCallRequests||!Array.isArray(cap.inputReviews)||cap.inputReviews.length>1000)return unavailable();
+  const ordinals=new Set(requests.map(f=>f.ordinal));
+  // Reject ambiguous or out-of-bounds attribution. A structurally invalid list
+  // invalidates the scope's review counts, not its independent protocol evidence.
+  const frameOrdinals=new Set(cap.frames.map(f=>f.ordinal));
+  if(frameOrdinals.size!==cap.frames.length||[...frameOrdinals].some(n=>!Number.isInteger(n)||n<0||n>=1000))return unavailable();
+  const totals={valid:0,invalid:0,skipped:0},seen=new Set();
+  for(const r of cap.inputReviews){
+    if(!r||typeof r!=='object'||!ordinals.has(r.ordinal)||seen.has(r.ordinal))return unavailable();
+    seen.add(r.ordinal);
+    if(r.status==='valid'&&r.reason==='conforms')totals.valid++;
+    else if(r.status==='invalid'&&['schema-violation','arguments-shape'].includes(r.reason))totals.invalid++;
+    else if(r.status==='skipped'&&['schema-ambiguous','schema-unobserved','schema-absent','schema-invalid','masked-evidence','evidence-limit'].includes(r.reason))totals.skipped++;
+    // Unknown future status/reason pairs provide no recognized verdict here.
+  }
+  const reported=totals.valid+totals.invalid+totals.skipped;
+  if(!reported)return unavailable();
+  const unreported=retainedToolCallRequests-reported;
+  return {coverage:unreported?'partially-reported':'all-retained-requests-reported',retainedToolCallRequests,reported,...totals,unreported};
+}
+function scope(cap,index,format,summaryVersion){
   const statuses={ok:0,error:0,toolError:0,pending:0,notification:0,ambiguous:0,invalid:0,other:0};
   let durationObserved=0;
   for(const f of cap.frames){
@@ -97,7 +128,7 @@ function scope(cap,index,format){
     durations:{observed:durationObserved,unavailable:cap.frames.length-durationObserved},
     catalog:{coverage,definitions:cap.tools.length},anomalyCount:cap.anomalies.length,
     toolDefinitionViolationCount:cap.inspection.violations.length,heuristicFindingCount:cap.inspection.findings.length,
-    outputReviewNoteCount:cap.resultIssues.length};
+    outputReviewNoteCount:cap.resultIssues.length,...(summaryVersion===2?{inputReview:inputReviewCounts(cap)}:{})};
 }
 function writeNew(path,text){
   let fd;try{fd=openSync(path,'wx',0o600)}catch{fail('OUTPUT')}
@@ -107,10 +138,10 @@ try{
   const args=process.argv.slice(2);
   if(args.length===1&&(args[0]==='--help'||args[0]==='-h'))process.stdout.write(help);
   else{
-    const {input,format,out}=parse(args);const data=await review(readInput(input),format);
+    const {input,format,summaryVersion,out}=parse(args);const data=await review(readInput(input),format);
     const captures=format==='mcporter'?data.captures:[data];if(!Array.isArray(captures)||captures.length<1||captures.length>10)fail('REVIEW');
-    const summary={schema:'mcpscope.capture-summary/1',format,scopes:captures.map((c,i)=>scope(c,i,format)),
-      note:'Recorded evidence only. An observed catalog need not be complete. Missing timing and session continuity are not inferred. Output review note counts include skipped validation as well as findings; they are not unique failures or conformance evidence. No endpoints contacted or calls replayed.'};
+    const summary={schema:'mcpscope.capture-summary/'+summaryVersion,format,scopes:captures.map((c,i)=>scope(c,i,format,summaryVersion)),
+      note:'Recorded evidence only. An observed catalog need not be complete. Missing timing and session continuity are not inferred. Output review note counts include skipped validation as well as findings; they are not unique failures or conformance evidence. No endpoints contacted or calls replayed.'+(summaryVersion===2?' Request-input counts concern only attributable retained tool-call request rows. Unreported or skipped is not a match or violation. Null counts indicate no attributable verdicts. A valid input verdict does not establish protocol success, valid output, authorization or safe execution.':'')};
     const output=JSON.stringify(summary)+'\n';if(out)writeNew(out,output);else process.stdout.write(output);
   }
 }catch(error){

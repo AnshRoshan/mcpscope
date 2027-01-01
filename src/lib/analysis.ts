@@ -3,9 +3,10 @@ import {redactText,isCredentialKey,hasMaskedMarker} from './redaction.mjs';
 import type {RecordedScope,RecordedRpc} from './mcporter';
 import {createInputArgumentReviewer,type InputArgumentReview,type InputSchemaEvidence} from './input-schema-review.ts';
 import {createCachedSchemaCompiler} from './schema-compiler.ts';
+import {explicitOffsetMillis} from './recorded-timestamp.ts';
 
 export type Tool = { name?: string; description?: string; inputSchema?: unknown; outputSchema?: unknown; annotations?: unknown; [key:string]:unknown };
-export type Frame = { ordinal:number; rpcId:string; method:string; toolName:string; status:string; durationMs:number|null; request:unknown; response:unknown; timestamp:string };
+export type Frame = { ordinal:number; rpcId:string; method:string; toolName:string; status:string; durationMs:number|null; request:unknown; response:unknown; timestamp:string; relativeTimingObserved?:true };
 export type Violation = { tool:string; path:string; rule:string; message:string };
 // A capture is not a trusted schema registry. Scope compilation to this review
 // and do not register individual tool schemas as external reference targets.
@@ -279,6 +280,10 @@ function parseMessages(messages:unknown[],recorded?:readonly RecordedRpc[],gener
     }
     const frame=frames[matched];frame.response=redact(msg);frame.status=presentError?'error':record(msg.result).isError===true?'tool error':'ok';
     const elapsed=Date.parse(timestamp)-Date.parse(frame.timestamp);frame.durationMs=Number.isFinite(elapsed)&&elapsed>=0?elapsed:null;
+    // Legacy parsed duration semantics are unchanged. A relative interval
+    // needs both original endpoint timestamps to carry valid explicit offsets.
+    const strictStart=explicitOffsetMillis(frame.timestamp),strictEnd=explicitOffsetMillis(timestamp);
+    if(strictStart!==null&&strictEnd!==null&&frame.durationMs!==null&&Number.isSafeInteger(frame.durationMs)&&strictEnd-strictStart===frame.durationMs)frame.relativeTimingObserved=true;
     if(frame.status==='ok'&&presentResult&&frame.method==='tools/list'&&Array.isArray(resultTools)){observeCatalog(resultTools,observeCursor(result,'nextCursor')||cursorRequests.has(frame.ordinal),evidence?.catalogIdentity,batchCatalogEligible&&listEpochs.get(frame.ordinal)===catalogEpoch,initialListRequests.has(frame.ordinal)&&!has(result,'nextCursor'));}
     pending.delete(pairKey);
   }

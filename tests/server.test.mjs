@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {start} from '../server.mjs';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 test('loopback UI and integrated review endpoints',async()=>{
  const app=await start(0);
  const base='http://127.0.0.1:'+app.address().port;
@@ -64,4 +66,11 @@ test('actual review workers mask query credentials and name prefixes before boun
   assert.equal(response.status,200);const report=await response.json();assert.equal(report.triples[0].scope,'[REDACTED]');assert.equal(report.triples[1].toolName,undefined);
   assert.doesNotMatch(JSON.stringify(report),/SYNTHETIC_QUERY_SECRET|SYNTHETIC_HEADER_SECRET|SYNTHETIC_CLIENT_ID/);
  }finally{app.closeAllConnections();await new Promise(resolve=>app.close(resolve));}
+});
+
+test('actual foreground server worker suppresses source-derived validator diagnostics and continues reviewing',()=>{
+ const run=spawnSync(process.execPath,[fileURLToPath(new URL('./fixtures/server-diagnostic-probe.mjs',import.meta.url))],{encoding:'utf8',timeout:15000});
+ assert.equal(run.error,undefined);assert.equal(run.status,0,run.stderr);
+ assert.equal(run.stdout.trim(),'Fictional review completed and admission recovered.');
+ assert.equal(run.stderr,'');
 });

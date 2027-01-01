@@ -6,9 +6,17 @@ Review a deliberately selected, fictional or independently sanitized **MCP-only 
 node tools/blastmap.mjs codex-config docs/examples/codex-mcp.toml
 ```
 
-For source use, first install the exact locked dependencies using the normal project setup. A Node-only portable release explicitly containing this command bundles the worker and its dependency; it does not require Bun or a dependency installation. Supply a small sanitized excerpt of your own as the command argument; the source example directory is not assumed included in the portable ZIP.
+For source use, first install the exact locked dependencies using the normal project setup. A Node-only portable release explicitly containing this command bundles the worker and its dependency; it does not require Bun or a dependency installation. Use the explicit path to a small sanitized excerpt. In a portable folder that includes the fictional `examples/codex-mcp.toml`, follow its `START-HERE.md` to run the example without the `docs/` prefix. Older packages may not include it.
 
-This explicit command produces one count-only JSON report, `format: "codex-mcp-toml-declaration-inventory"`, version 1. It accepts TOML only. The existing JSON scan, Copilot portability and browser configuration review do **not** automatically detect, accept or convert TOML. Success means the supported declaration excerpt was parsed and counted, not that Codex will load, authorize or run it.
+This explicit command produces one count-only JSON report, `format: "codex-mcp-toml-declaration-inventory"`, version 1. It accepts TOML only. The JSON scan and Copilot portability do **not** automatically detect, accept or convert TOML. The separate explicit browser inventory accepts only selected TOML excerpts. Success means the supported declaration excerpt was parsed and counted, not that Codex will load, authorize or run it.
+
+## Browser workflow (local workbench)
+
+**Availability:** current source; use a portable release only if its notes explicitly include the browser TOML inventory.
+
+Open **Config review**, expand **Codex TOML declaration inventory**, and select **Load fictional TOML example** or choose/paste a deliberately sanitized MCP-only excerpt. Selecting a file only loads the draft; select **Run Codex inventory** to submit it to the local parser. The summary separates declared stdio and HTTP servers; expand **All declaration counts** for the same fixed aggregate fields as the CLI. The raw excerpt is cleared following successful analysis. On failure, the editable draft remains until you clear or replace it; **Clear TOML inventory** also cancels an in-progress request or file read. Downloading the count-only JSON produces the same report format as the CLI, not a generic scan artifact or baseline. It can still contain sensitive aggregate information.
+
+The browser sends the explicitly selected UTF-8 text only to the loopback workbench's `POST /api/codex-config` with `Content-Type: application/toml`. It requires exact permitted Host and Origin, shares the existing single-review admission slot, body deadline and strict byte cap, and uses the same dedicated isolated parser worker with a processing deadline and disconnect cancellation. Existing JSON review routes remain strict JSON-only. Neither browser workflow auto-discovers, reads, resolves or executes native client configuration. No review is sent to a configured endpoint, but the workbench must remain single-user loopback-only; this is not an OS sandbox.
 
 ## Supported subset and deliberate exclusions
 
@@ -39,6 +47,6 @@ Containment is independent of dependency reputation:
 - Dedicated Node worker with a 5-second wall deadline, V8 old/young heap limits and stack limit, empty worker environment, no inherited executable flags, suppressed worker stdout/stderr and fixed error messages. Worker receives the selected excerpt text only. A timeout terminates the owned worker; these are defense-in-depth controls, not a general sandbox for arbitrary code.
 - Parser output is never returned; the fixed schema is produced using aggregate arithmetic over reviewed fields. No runtime lookups, path following, interpolation, policy mutation, execution or network calls.
 
-The source and portable tests exercise the actual CLI and package, malformed/unsafe keys, bounds, overlapping header declarations, explicit zero/unspecified distinctions and an inert nonresponding worker terminated by the deadline.
+The source and portable tests exercise the actual CLI and package, malformed/unsafe keys, bounds, overlapping header declarations, explicit zero/unspecified distinctions and an inert nonresponding worker terminated by the deadline. Actual HTTP tests verify admission, strict media types, byte limits, timeout and disconnect recovery; real desktop/mobile browser tests compare the exported count-only inventory with the parser result, preserve independent JSON review and observe zero configured-endpoint connections.
 
 **Primary sources:** [Codex MCP configuration documentation](https://developers.openai.com/codex/mcp), [Codex generated configuration schema](https://github.com/openai/codex/blob/main/codex-rs/core/config.schema.json), and [TOML specification](https://toml.io/en/v1.1.0). The field subset is checked against those sources; it is not a universal client compatibility guarantee.

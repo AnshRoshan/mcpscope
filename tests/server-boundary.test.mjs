@@ -11,8 +11,8 @@ async function withServer(options,run){
  const server=await start(0,options);
  assert.equal(server.address().address,'127.0.0.1');
  const port=server.address().port,base='http://127.0.0.1:'+port,authority='127.0.0.1:'+port;
- const send=async(body=VALID,headers={})=>{
-  const res=await fetch(base+'/api/config-review',{method:'POST',headers:{origin:base,'content-type':'application/json',...headers},body});
+ const send=async(body=VALID,headers={},signal)=>{
+  const res=await fetch(base+'/api/config-review',{method:'POST',headers:{origin:base,'content-type':'application/json',...headers},body,signal});
   return {status:res.status,body:await res.text()};
  };
  try{await run({server,port,base,authority,send});}
@@ -100,8 +100,24 @@ test('aborted partial body and disconnected completed request release the review
    const [incoming,response]=await nextSeen;const closed=once(response,'close');
    incoming.once('end',()=>abandoned.req.destroy());abandoned.req.end();
    await closed;await abandoned.result;
-   // A disconnected request may be terminating its worker; it must not prevent a subsequent review.
-   await sleep(250);assert.equal((await send()).status,200);
+   // Admission stays occupied until the disconnected request's worker terminates.
+   // Observe eventual recovery rather than assuming termination within 250 ms.
+   // Bound both retry waits and the probe itself to the 5 s worker cap plus 2 s
+   // scheduling margin. Only the expected busy response may be retried.
+   const deadline=performance.now()+7000;
+   let recovered;
+   while(performance.now()<deadline){
+    const remaining=Math.max(1,Math.ceil(deadline-performance.now()));
+    const probe=await send(VALID,{},AbortSignal.timeout(remaining));
+    if(probe.status!==429){recovered=probe;break;}
+    assert.deepEqual(JSON.parse(probe.body),{error:'A review is already running. Retry shortly.'});
+    await sleep(Math.min(100,Math.max(0,deadline-performance.now())));
+   }
+   assert.ok(recovered,'disconnected completed request did not release review admission within the bounded window');
+   assert.equal(recovered.status,200);
+   const report=JSON.parse(recovered.body);
+   assert.equal(report.schemaVersion,1);assert.equal(report.score,0);
+   assert.deepEqual(report.triples,[]);assert.deepEqual(report.findings,[]);
   }finally{abandoned.req.destroy();}
  });
 });

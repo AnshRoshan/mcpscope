@@ -12,7 +12,7 @@ bun run build
 bun start
 ```
 
-Open [http://127.0.0.1:4317](http://127.0.0.1:4317). Keep the terminal open; Ctrl+C stops the server. No account or API key is required. Use the loopback URL (not `localhost`, a LAN address, or a tunnel). If you already have the prebuilt folder described in the [README](../README.md#prebuilt-local-folder-node-only), run `node server.mjs` from that folder instead.
+Open [http://127.0.0.1:4317](http://127.0.0.1:4317). Keep the terminal open; Ctrl+C stops the server. No account or API key is required. Use the loopback URL (not `localhost`, a LAN address, or a tunnel). If you already have the prebuilt folder described in the [README](../README.md#prebuilt-local-folder-node-only), run `node server.mjs` from that folder instead. If it includes the eleven fictional files under `examples/`, follow its `START-HERE.md` for runnable Node-only offline examples and a static comparison brief; older preview ZIPs may not include those files.
 
 ## 1. Review a configuration before changing it
 
@@ -45,6 +45,8 @@ node tools/blastmap.mjs scan docs/examples/config.json --fail-on high
 ```
 
 This is a static heuristic, not permission verification. Exit 1 means invalid input or an operation failure; with `--fail-on`, exit 3 means no threshold match was found but coverage is truncated. Output paths must not already exist. Incompatible report/rules versions cannot be compared.
+
+Optional native Codex workflow: open **Config review**, expand **Codex TOML declaration inventory**, select **Load fictional TOML example**, then **Run Codex inventory**. Inspect the fixed counts and download the count-only JSON if useful. Only a deliberately sanitized MCP-only excerpt (64 KiB) is supported; the inventory is separate from the JSON scan and its priority/baselines. See the [native Codex guide](codex-config.md).
 
 ## 2. Inspect recorded traffic and compare it with declarations
 
@@ -91,7 +93,7 @@ Select **Import capture**, return to **Tools**, and **Pin snapshot** again. In *
 - Invalid config: check strict JSON, an MCP object such as `mcpServers` containing server objects, and the 200 KB cap. Invalid capture: check JSON/JSONL formatting and the 1 MiB / 1,000-message cap. A busy review may return HTTP 429; wait until it finishes and retry. Keep input within the limits in the [README](../README.md#limits-and-trust-boundary).
 - Unresolved or ambiguous IDs need better source recording evidence. Missing duration means no usable timestamp pair; schema checks inspect the retained masked payload and may differ from the original.
 - Automatic redaction recognizes only certain names and patterns. Arbitrary secrets, scope labels and personal details can remain. Use fictional or authorized, sanitized inputs and review the actual exported payload before sharing.
-- Tab data lasts until cleared or reloaded; downloads remain on disk. **Clear configuration review** and **Settings → Clear capture workspace** clear their respective application state, not secure memory or downloaded files.
+- Tab data lasts until cleared or reloaded; downloads remain on disk. **Clear configuration review**, **Clear TOML inventory** and **Settings → Clear capture workspace** clear their respective application state, not secure memory or downloaded files.
 - This is single-user loopback software, not an authenticated hosted service. The worker's CPU/time/memory limits are not an OS sandbox. Never expose the server through a public interface or reverse proxy.
 
 For verification and the exact package commands, see [Development and verification](../README.md#development-and-verification).

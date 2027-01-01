@@ -35,7 +35,7 @@ function requireRuntime(){
  const major=Number(process.versions.node.split('.')[0]);
  if(!Number.isInteger(major)||major<24)fail('Node.js 24 or newer is required. Check node --version and use an already installed compatible Node executable.');
 }
-const required=['FILES.sha256.json','verify-package.mjs','server.mjs','review-worker.mjs','index.html','dist/main.js','src/app/globals.css'];
+const required=['FILES.sha256.json','verify-package.mjs','server.mjs','review-worker.mjs','tools/codex-config-client.mjs','tools/codex-config-worker.mjs','index.html','dist/main.js','src/app/globals.css'];
 async function packageRoot(){
  // Resolve the launcher directory, never search the current working directory.
  const root=await realpath(fileURLToPath(new URL('./',import.meta.url)));

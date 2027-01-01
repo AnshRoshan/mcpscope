@@ -1,6 +1,7 @@
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {Worker} from 'node:worker_threads';
+import {reviewCodexToml,CODEX_TOML_LIMIT} from './tools/codex-config-client.mjs';
 const host='127.0.0.1';
 const defaultPort=4317;
 const BODY_TIMEOUT_MS=10000;
@@ -52,7 +53,9 @@ function isolated(kind,body,signal,deadlineMs){
  return new Promise(resolve=>{
   const internalError={ok:false,status:500,error:'Review exceeded safe limits or could not be completed.'};
   let worker;
-  try{worker=new Worker(new URL('./review-worker.mjs',import.meta.url),{workerData:{kind,body},env:{},resourceLimits:{maxOldGenerationSizeMb:128,maxYoungGenerationSizeMb:32,stackSizeMb:4}});}
+  try{worker=new Worker(new URL('./review-worker.mjs',import.meta.url),{workerData:{kind,body},env:{},execArgv:[],stdout:true,stderr:true,resourceLimits:{maxOldGenerationSizeMb:128,maxYoungGenerationSizeMb:32,stackSizeMb:4}});
+   // Validator diagnostics may include supplied strings; keep them out of terminal logs.
+   worker.stdout.resume();worker.stderr.resume();}
   catch{resolve(internalError);return;}
   let done=false;
   const finish=async value=>{
@@ -94,16 +97,28 @@ export async function start(port=defaultPort,{bodyTimeoutMs=BODY_TIMEOUT_MS,work
    }catch{json(res,503,{error:'Application assets not built. Run bun run build.'});}return;
   }
   if(req.method==='GET'&&url==='/api/health')return json(res,200,{status:'ok',mode:'loopback-only'});
-  if(req.method!=='POST'||!['/api/config-review','/api/config-baseline','/api/saved-surface','/api/capture'].includes(url))return json(res,404,{error:'Not found.'},true);
+  if(req.method!=='POST'||!['/api/config-review','/api/config-baseline','/api/saved-surface','/api/capture','/api/codex-config'].includes(url))return json(res,404,{error:'Not found.'},true);
   const contentType=singleHeader(req,'content-type')?.split(';')[0].trim().toLowerCase();
-  if(singleHeader(req,'origin')!=='http://'+authority||contentType!=='application/json')return json(res,403,{error:'Only same-origin JSON review requests are allowed.'},true);
+  const codex=url==='/api/codex-config';
+  // TOML is admitted only at its explicit route and media type. Existing JSON-only review routes remain unchanged.
+  if(singleHeader(req,'origin')!=='http://'+authority||contentType!==(codex?'application/toml':'application/json'))return json(res,403,{error:codex?'Only same-origin TOML review requests are allowed.':'Only same-origin JSON review requests are allowed.'},true);
   if(active)return json(res,429,{error:'A review is already running. Retry shortly.'},true);
   active=true;
   const controller=new AbortController();const onClose=()=>{if(!res.writableEnded)controller.abort();};res.once('close',onClose);
   try{
-   const kind=url==='/api/config-review'?'config':url==='/api/config-baseline'?'baseline':url==='/api/saved-surface'?'saved-surface':'capture';const limit=kind==='config'?200000:kind==='capture'?2*1024*1024:1024*1024;
+   const kind=codex?'codex':url==='/api/config-review'?'config':url==='/api/config-baseline'?'baseline':url==='/api/saved-surface'?'saved-surface':'capture';const limit=codex?CODEX_TOML_LIMIT:kind==='config'?200000:kind==='capture'?2*1024*1024:1024*1024;
    if(Number(req.headers['content-length'])>limit)return json(res,413,{error:'Request exceeds byte limit.'},true);
    const body=await read(req,limit,bodyTimeoutMs);
+   if(codex){
+    try{const data=await reviewCodexToml(body,{signal:controller.signal,deadlineMs:workerTimeoutMs});if(!controller.signal.aborted)return json(res,200,data);}
+    catch(error){
+     if(controller.signal.aborted||error?.code==='ABORTED')return;
+     if(error?.code==='INVALID')return json(res,400,{error:'Invalid or unsupported Codex MCP TOML excerpt.'});
+     if(error?.code==='DEADLINE')return json(res,504,{error:'Review exceeded the processing time limit. Split the input and retry.'});
+     return json(res,500,{error:'Review exceeded safe limits or could not be completed.'});
+    }
+    return;
+   }
    const result=await isolated(kind,body,controller.signal,workerTimeoutMs);
    if(result.aborted)return;
    return result.ok?json(res,200,result.data):json(res,result.status??400,{error:result.error});

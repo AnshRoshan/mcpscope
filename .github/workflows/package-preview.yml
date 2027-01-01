@@ -74,6 +74,8 @@ jobs:
           python3 -m zipfile -t "$archive"
           python3 -m zipfile -e "$archive" "$extracted"
           node "$extracted/$package_name/verify-package.mjs"
+          # Exercise the actual re-extracted package with its own fictional fixtures.
+          MCPSCOPE_TEST_EXTRACTED_PACKAGE="$extracted/$package_name" node --test tests/portable-examples.test.mjs
 
           # This checksum verifies the ZIP bytes, not authenticity or a signature.
           (

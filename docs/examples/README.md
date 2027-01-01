@@ -2,6 +2,8 @@
 
 Save [config.json](config.json) and [capture.json](capture.json) as files (use GitHub's Raw view if needed). They describe a made-up helpdesk, with no actual server, network address, command, credentials, tickets or personal data. The capture is a five-message JSON array, not a live recording.
 
+New portable packages include a fixed set of fictional example files under `examples/`; their START-HERE.md supplies runnable commands and expected counts offline. Earlier published ZIPs may not contain these examples. The `config-reduced.json` fixture removes the declared write tool from `config.json` for the static review comparison exercise. This is not evidence of live remediation.
+
 ## Import and compare
 
 With MCPscope running locally (see the [quickstart](../quickstart.md)):

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "fictional_helpdesk": {
+      "tools": [
+        {
+          "name": "read_ticket",
+          "scope": "fictional ticket metadata"
+        }
+      ]
+    }
+  }
+}

@@ -14,4 +14,4 @@ The project is in preview. Use the most recent published preview, and check rele
 
 Report implementation issues affecting the documented local input, redaction, output, or processing boundaries. Static findings are heuristic indicators; a missing rule match is not evidence of safety. Automatic masking is incomplete. Never expose the loopback workbench over a public listener, tunnel or reverse proxy.
 
-See the [README trust boundary](README.md#limits-and-trust-boundary) and [GitHub's private reporting guide](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/report-privately).
+See the [README trust boundary](README.md#limits-and-trust-boundary), the [local security and verification model](docs/local-security-model.md), and [GitHub's private reporting guide](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/report-privately).

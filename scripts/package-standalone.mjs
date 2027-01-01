@@ -1,4 +1,4 @@
-import {mkdir,readFile,writeFile,copyFile,readdir,stat} from 'node:fs/promises';
+import {mkdir,readFile,writeFile,copyFile,readdir,stat,lstat} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {join,resolve,dirname} from 'node:path';
@@ -16,6 +16,33 @@ const hashes={};
 async function record(path){const data=await readFile(join(out,path));hashes[path]=createHash('sha256').update(data).digest('hex');}
 async function copy(source,target){await mkdir(dirname(join(out,target)),{recursive:true});await copyFile(source,join(out,target));await record(target);}
 for(const [source,target] of files){if(!(await stat(join(root,source))).isFile())throw Error(`Missing built file: ${source}`);await copy(join(root,source),target);}
+// Ship only reviewed fictional fixtures, never an examples directory tree or
+// arbitrary local data. Reject linked entries and cap the entire fixture set.
+const exampleFiles=[
+ 'config.json',
+ 'config-reduced.json',
+ 'capture.json',
+ 'editor-portability.json',
+ 'mcporter.ndjson',
+ 'legacy-batch.jsonl',
+ 'codex-mcp.toml',
+ 'incident-inventory/configuration.json',
+ 'incident-inventory/recorded-incident.ndjson',
+ 'saved-surfaces/observed.json',
+ 'saved-surfaces/paged-empty.json',
+];
+let exampleBytes=0;
+for(const relative of exampleFiles){
+ const source='docs/examples/'+relative,target='examples/'+relative;
+ const parts=source.split('/');let current=root;
+ for(let i=0;i<parts.length;i++){
+  current=join(current,parts[i]);const info=await lstat(current);
+  if(info.isSymbolicLink()||(i===parts.length-1?(!info.isFile()||info.size>8192):!info.isDirectory()))throw Error('Invalid bundled fictional example: '+relative);
+ }
+ const data=await readFile(current);exampleBytes+=data.length;
+ if(data.length===0||data.length>8192||exampleBytes>24*1024)throw Error('Bundled fictional examples exceed limits');
+ await mkdir(dirname(join(out,target)),{recursive:true});await writeFile(join(out,target),data,{flag:'wx'});await record(target);
+}
 const runtimeNames=new Set(),queue=Object.keys(manifest.dependencies);
 const notices=[];
 while(queue.length){const name=queue.shift();if(runtimeNames.has(name))continue;runtimeNames.add(name);
@@ -29,6 +56,56 @@ while(queue.length){const name=queue.shift();if(runtimeNames.has(name))continue;
  queue.push(...Object.keys(meta.dependencies||{}),...Object.keys(meta.peerDependencies||{}).filter(x=>Object.hasOwn(manifest.dependencies,x)));
 }
 await writeFile(join(out,'THIRD-PARTY-NOTICES.json'),JSON.stringify(notices.sort((a,b)=>a.name.localeCompare(b.name)),null,2)+'\n');await record('THIRD-PARTY-NOTICES.json');
-await writeFile(join(out,'START-HERE.md'),`# MCPscope local workbench ${manifest.version}\n\nRequires Node.js 24 or newer; no Bun, package installation, DB or API credentials required in this prebuilt folder.\n\nOptional first check, before adding any inputs or reports: run node verify-package.mjs to verify this fresh folder matches the included SHA-256 manifest. This checks integrity, not authenticity.\n\n1. Open a terminal here and optionally run \`node launch.mjs --check\` to check Node, required files and loopback port availability. This is readiness, not integrity.\n2. Run \`node launch.mjs\` (direct \`node server.mjs\` still works). If the port is occupied, try \`node launch.mjs --port 4318\` with another unused port.\n3. Open the printed loopback URL yourself (default http://127.0.0.1:4317).\n4. Load the fictional configuration example, run static review, then import the fictional capture to try the cross-check, tools, metrics and redacted export.\n5. Stop the foreground server with Ctrl+C. The app stores reviews only in tab memory; export reviewed reports before closing.\n\nOptional offline CLI: \`node tools/blastmap.mjs scan your-config.json --artifact report.json\`. Use scan --summary-json for count-only configuration automation, or node tools/blastmap.mjs portability your-config.json for advisory client portability preflight. For count-only offline traffic summaries, use node tools/capture-review.mjs your-capture.json (add --format mcporter for explicit recorder NDJSON). Compare two explicit saved capture artifacts with node tools/surface-compare.mjs before.json after.json. For a count-only printable before/after configuration brief, use node tools/blastmap.mjs diff-report before.json after.json review-comparison.html with two valid static review artifacts and a new output path. For a count-only native Codex MCP TOML declaration inventory, use node tools/blastmap.mjs codex-config sanitized-mcp-excerpt.toml with an explicit sanitized MCP-only excerpt. None of these commands starts a server. The input is treated as data, not executed.\n\nOnly use on a trusted single-user machine. Never expose it to the public network or paste actual secrets. Configuration and capture analysis is passive and heuristic, and masking is incomplete. No real server execution, authorization verification, live proxying or certification.\n\nLICENSE and THIRD-PARTY-NOTICES.json identify bundled dependency notices. FILES.sha256.json lists included file hashes, not a signature.\n`);await record('START-HERE.md');
+await writeFile(join(out,'START-HERE.md'),`# MCPscope local workbench ${manifest.version}
+
+Requires Node.js 24 or newer; no Bun, package installation, DB or API credentials required in this prebuilt folder.
+
+Optional first check, before adding any inputs or reports: run node verify-package.mjs to verify this fresh folder matches the included SHA-256 manifest. This checks integrity, not authenticity.
+
+## Try the local workbench
+
+1. Open a terminal here and optionally run \`node launch.mjs --check\` to check Node, required files and loopback port availability. This is readiness, not integrity.
+2. Run \`node launch.mjs\` (direct \`node server.mjs\` still works). If the port is occupied, try \`node launch.mjs --port 4318\` with another unused port.
+3. Open the printed loopback URL yourself (default http://127.0.0.1:4317).
+4. In Configuration review choose examples/config.json and Run static review. Then Import capture, choose examples/capture.json (generic format), and inspect Traffic, Tools, Metrics and Config review. Expect one high finding, three request frames (two matched, one pending), and a paginated tool catalog, not a complete inventory. Optionally expand Codex TOML declaration inventory in Config review and choose examples/codex-mcp.toml for a separate count-only inventory of a fictional MCP-only excerpt (not a JSON review).
+5. For the longer inventory incident select examples/incident-inventory/configuration.json and examples/incident-inventory/recorded-incident.ndjson. Import as generic capture. Use the traffic and schema filters to find mismatches, notification boundaries and unresolved calls; the captured synthetic access-token marker illustrates masking, not a real secret.
+6. For scoped recordings select examples/mcporter.ndjson and explicit MCPorter format. For historical generic JSON-RPC batch evidence choose examples/legacy-batch.jsonl in generic mode. Neither imports live data or proves a negotiated protocol revision.
+7. Stop the foreground server with Ctrl+C. The app stores reviews only in tab memory; export reviewed reports before closing.
+
+## Offline examples (no server required)
+
+These commands work from this extracted folder without source files, network access, Bun or dependencies. All eleven example files are deliberately fictional, include no real accounts, endpoints or recordings, and fall under the included MIT license. Synthetic command names, reserved .invalid URLs and fake credential/path markers are test data: never run or resolve them.
+
+\`\`\`sh
+node tools/blastmap.mjs scan examples/config.json --summary-json
+node tools/blastmap.mjs portability examples/editor-portability.json
+node tools/capture-review.mjs examples/capture.json
+node tools/blastmap.mjs scan examples/incident-inventory/configuration.json --summary-json
+node tools/capture-review.mjs examples/incident-inventory/recorded-incident.ndjson
+node tools/capture-review.mjs examples/mcporter.ndjson --format mcporter
+node tools/capture-review.mjs examples/legacy-batch.jsonl
+node tools/capture-review.mjs examples/legacy-batch.jsonl --summary-version 2
+node tools/blastmap.mjs codex-config examples/codex-mcp.toml
+node tools/surface-compare.mjs examples/saved-surfaces/observed.json examples/saved-surfaces/paged-empty.json
+\`\`\`
+
+Read the helpdesk review's heuristic score (15/100; one high finding), portability's advisory counts (not effective policy), generic capture's three retained frames and pending call, inventory's two static findings and eleven retained frames (including one notification), and the MCPorter summary's three independent scopes. Historical batch evidence retains four matched frames; it does not establish current batch support or intra-batch execution order. The explicit summary version 2 adds two retained tool-call input verdicts (one valid, one invalid), not output-pass or authorization evidence. The default summary version 1 is unchanged. The Codex inventory shows three server declarations, not a converted configuration, risk score or authorization check. The saved surfaces are independent examples; the second has an observed empty page, so one name not observed after is unconfirmed, not a proven removal.
+
+## Create a fictional static comparison brief
+
+Use distinct fresh output names. The reduced fictional config removes the declared write tool. These commands create before/after review artifacts and a printable, count-only HTML comparison. A finding no longer matching does not prove remediation. Open the HTML yourself if desired. Outputs in this folder mean the fresh-package integrity check will report extra files; keep the original ZIP or use a separate fresh extraction for future checks.
+
+\`\`\`sh
+node tools/blastmap.mjs scan examples/config.json --artifact example-before.json
+node tools/blastmap.mjs scan examples/config-reduced.json --artifact example-after.json
+node tools/blastmap.mjs diff-report example-before.json example-after.json example-comparison.html
+\`\`\`
+
+The commands refuse to overwrite existing files; use new names for a repeat run. Replace the example paths with your own explicitly selected sanitized local files when ready; check the individual CLI's help for options and limits.
+
+Only use on a trusted single-user machine. Never expose it to the public network or paste actual secrets. Configuration and capture analysis is passive and heuristic, and masking is incomplete. No real server execution, authorization verification, live proxying or certification.
+
+LICENSE and THIRD-PARTY-NOTICES.json identify bundled dependency notices. FILES.sha256.json lists included file hashes, not a signature.
+`);await record('START-HERE.md');
 await writeFile(join(out,'FILES.sha256.json'),JSON.stringify(hashes,null,2)+'\n');
 console.log(`Standalone local folder created: ${out} (${Object.keys(hashes).length} hashed files; ${notices.length} dependency notices).`);

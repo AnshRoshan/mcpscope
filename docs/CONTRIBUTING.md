@@ -46,7 +46,7 @@ Use the relevant tests below and run the full gate before requesting review.
 | Local boundary, redaction or export | [HTTP boundary tests](../tests/server-boundary.test.mjs), [HTTP tests](../tests/server.test.mjs), [CLI tests](../tests/cli.test.mjs): loopback/Host/origin, input limits and deadlines, error paths, intentional masking, no overwrite, and no raw input in errors. Add specific negative cases for any boundary changed. |
 | UI or package | [Browser tests](../tests/browser.test.mjs), [standalone tests](../tests/standalone.test.mjs): desktop/compact layouts, keyboard actions, stale input, clearing data, preview/download equality, no outbound page requests, and isolated Node-only package behavior. |
 
-These are review targets, not a claim that every conceivable case is already tested. If you cannot run a required check, say which one and why; do not present a skipped check as a pass.
+The [local security and verification model](local-security-model.md) maps current source boundaries to representative registered tests. These are review targets, not a claim that every conceivable case is already tested. If you cannot run a required check, say which one and why; do not present a skipped check as a pass.
 
 ## Pull request checklist
 
