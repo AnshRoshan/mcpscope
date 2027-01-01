@@ -93,6 +93,8 @@ The full gate runs unit tests, TypeScript, both production bundles, actual local
 
 For contributor guidance, see [Contributing](docs/CONTRIBUTING.md).
 
+Maintainers can run the **Package verified local preview** workflow on main to produce a short-lived Actions artifact with the portable ZIP and SHA-256 file. It does not publish a tag or GitHub release.
+
 ## Provenance and license
 
 Combines the original MCPscope and Blastmap prototypes. Original project MIT notice retained in [LICENSE](LICENSE); dependency licenses remain separate and are included in the prebuilt package. No third-party source archive or account-specific captured data was imported. This is a local review preview, not a security certification or production remote service.
