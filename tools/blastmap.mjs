@@ -2,18 +2,21 @@
 import fs from 'node:fs';
 import {basename,dirname,join} from 'node:path';
 import {scan,compare,html,VERSION} from './engine.mjs';
-const readUtf8=path=>new TextDecoder('utf-8',{fatal:true}).decode(fs.readFileSync(path));
-function artifact(path){
- const limit=1024*1024;
- const stat=fs.statSync(path);if(!stat.isFile()||stat.size>limit)throw Error('Artifact exceeds limits');
- // Read at most the byte limit plus one, including when a file grows after stat.
- const fd=fs.openSync(path,'r');let bytes=0;const buffer=Buffer.alloc(limit+1);
+function readBoundedUtf8(path,limit){
+ const stat=fs.statSync(path);if(!stat.isFile()||stat.size>limit)throw Error('Input file exceeds limits');
+ // Recheck the opened file and read at most limit + 1 bytes, even if it grows after stat.
+ // Nonblocking open on supporting platforms avoids waiting on a FIFO substituted between stat and open.
+ const fd=fs.openSync(path,fs.constants.O_RDONLY|(fs.constants.O_NONBLOCK??0));let bytes=0;
  try{
-  const opened=fs.fstatSync(fd);if(!opened.isFile()||opened.size>limit)throw Error('Artifact exceeds limits');
+  const opened=fs.fstatSync(fd);if(!opened.isFile()||opened.size>limit)throw Error('Input file exceeds limits');
+  const buffer=Buffer.alloc(limit+1);
   while(bytes<buffer.length){const n=fs.readSync(fd,buffer,bytes,buffer.length-bytes,null);if(n===0)break;bytes+=n;}
+  if(bytes>limit)throw Error('Input file exceeds limits');
+  return new TextDecoder('utf-8',{fatal:true}).decode(buffer.subarray(0,bytes));
  }finally{fs.closeSync(fd);}
- if(bytes>limit)throw Error('Artifact exceeds limits');
- const value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buffer.subarray(0,bytes)));
+}
+function artifact(path){
+ const value=JSON.parse(readBoundedUtf8(path,1024*1024));
  const record=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
  const bounded=(v,max,min=1)=>typeof v==='string'&&v.length>=min&&v.length<=max;
  const integer=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max;
@@ -79,8 +82,7 @@ function help(command){
 const validVersion=v=>typeof v==='string'&&v.length<=64&&/^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.test(v);
 function boundedMetadata(relativePath){
  try{
-  const file=new URL(relativePath,import.meta.url),stat=fs.statSync(file);
-  return stat.isFile()&&stat.size<=65536?readUtf8(file):undefined;
+  return readBoundedUtf8(new URL(relativePath,import.meta.url),65536);
  }catch{return undefined;}
 }
 function version(){
@@ -130,7 +132,7 @@ try{
  else if(['--version','-V','-v','version'].includes(cmd)&&args.length===0)console.log(version());
  else if(cmd==='scan'){
   const file=args[0];if(!file||file.startsWith('--'))throw Error('Usage: node tools/blastmap.mjs scan <config.json> [--out report.html] [--artifact scan.json] [--fail-on high]');const opts=options(args.slice(1));
-  const stat=fs.statSync(file);if(!stat.isFile()||stat.size>200000)throw Error('Config must be a regular file within 200KB');const raw=readUtf8(file);if(Buffer.byteLength(raw)>200000)throw Error('Config exceeds 200KB');
+  const raw=readBoundedUtf8(file,200000);
   const report=scan(JSON.parse(raw));
   if(!writeScanOutputs(opts,report))process.exitCode=1;
   else{
