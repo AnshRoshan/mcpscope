@@ -1,6 +1,6 @@
 # Offline capture review CLI
 
-**Availability:** current source and later portable packages that explicitly include this workflow. Not in the v0.1.0-preview.5 ZIP.
+**Availability:** current source and the v0.1.0-preview.6 portable ZIP (earlier preview.5 does not include this workflow).
 
 Use this when you want counts from a sanitized recording without opening a browser or starting a server. It runs the bundled capture worker directly in a separate Node.js thread, not a proxy or a replay tool. In a complete portable download with this feature, Node.js 24+ is the only prerequisite. For a source checkout, first install the locked development dependencies and run `bun run build:standalone`.
 

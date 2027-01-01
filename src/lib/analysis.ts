@@ -49,14 +49,44 @@ export function parseCapture(text:string):ParsedCapture {
   try { const json=JSON.parse(input); messages=Array.isArray(json) && json.every(v => v && typeof v === 'object' && 'name' in v && !('jsonrpc' in v)) ? [{tools:json}] : Array.isArray(json)?json:[json]; }
   catch { const lines=input.split(/\r?\n/); if(lines.length>1000) throw new Error('Capture exceeds 1,000 lines. Split it before importing.'); messages=lines.filter(Boolean).map((line,i)=>{try{return JSON.parse(line);}catch{throw new Error(`Invalid JSON on line ${i+1}. Check the capture and retry.`);}}); }
   if(messages.length>1000) throw new Error('Capture exceeds 1,000 messages. Split it before importing.');
-  return parseMessages(messages);
+  const normalized=expandGenericBatches(messages);
+  return parseMessages(normalized.messages,undefined,normalized.batches);
+}
+// Historic MCP revision 2025-03-26 supported JSON-RPC batches; revision
+// 2025-06-18 removed them. Passive generic import can inspect recorded arrays
+// without claiming a negotiated MCP version or intra-batch execution order.
+type GenericBatch={end:number;kind:'request'|'response'};
+function expandGenericBatches(records:unknown[]){
+ const messages:unknown[]=[],batches=new Map<number,GenericBatch>();
+ const append=(message:unknown)=>{
+  if(messages.length>=1000)throw Error('Capture exceeds 1,000 messages after expanding recorded batches. Split it before importing.');
+  messages.push(message);
+ };
+ for(const raw of records){
+  const wrapper=record(raw);
+  const wrapped=wrapper.message??wrapper.payload;
+  const batch=Array.isArray(raw)?raw:Array.isArray(wrapped)?wrapped:null;
+  if(!batch){append(raw);continue;}
+  // A direct legacy tool array must consist of named tool definitions.
+  // Explicit {tools:[...]} is the unambiguous route for malformed/empty lists.
+  if(Array.isArray(raw)&&batch.length&&batch.every(item=>{
+   const v=record(item);return Object.hasOwn(v,'name')&&!Object.hasOwn(v,'jsonrpc');
+  })){append({tools:batch});continue;}
+  if(!batch.length||!batch.every(item=>record(item).jsonrpc==='2.0'))throw Error('Invalid or ambiguous recorded batch. Use explicit JSON-RPC 2.0 envelopes or an explicit tools catalog.');
+  const requests=batch.map(item=>Object.hasOwn(record(item),'method'));
+  if(requests.some(x=>x!==requests[0]))throw Error('Mixed request and response batch is not attributable. Split the recording into separate observations.');
+  const start=messages.length;
+  for(const item of batch)append(Array.isArray(raw)?item:{message:item,timestamp:wrapper.timestamp});
+  batches.set(start,{end:messages.length,kind:requests[0]?'request':'response'});
+ }
+ return {messages,batches};
 }
 // The explicit recorder adapter supplies opaque evidence identities separately
 // from the redacted original RPC envelopes. Never inject them into message.id.
 export function parseRecordedScope(scope:RecordedScope):ParsedCapture {
   return parseMessages(scope.records.map(r=>r.message),scope.records);
 }
-function parseMessages(messages:unknown[],recorded?:readonly RecordedRpc[]):ParsedCapture {
+function parseMessages(messages:unknown[],recorded?:readonly RecordedRpc[],genericBatches?:ReadonlyMap<number,GenericBatch>):ParsedCapture {
   const frames:Frame[]=[]; const pending=new Map<string,number>(); const ambiguous=new Set<string>(); const anomalies:string[]=[]; const tools:Tool[]=[];
   const has=(object:Record<string,unknown>,key:string)=>Object.hasOwn(object,key);
   // A cursor is evidence that the observed tool catalog may omit pages. Do not
@@ -136,7 +166,54 @@ function parseMessages(messages:unknown[],recorded?:readonly RecordedRpc[]):Pars
   const validId=(id:unknown)=>typeof id==='string'||typeof id==='number'&&Number.isSafeInteger(id);
   let lastLifecycleObservation:number|undefined;
   let lastCatalogChangeObservation:number|undefined;
+  let activeBatch:GenericBatch|undefined;
+  let uncertainCatalogBatchEnd:number|undefined;
+  let uncertainRequestBatchEnd:number|undefined;
   for (const [index,raw] of messages.entries()) {
+    if(activeBatch&&index>=activeBatch.end)activeBatch=undefined;
+    const batch=genericBatches?.get(index);
+    if(batch){
+      activeBatch=batch;
+      const envelopes=messages.slice(index,batch.end).map(item=>{const wrapper=record(item);return record(wrapper.message??wrapper.payload??item);});
+      if(batch.kind==='request'){
+        // A catalog-change notification observed in a batch has no reliable
+        // processing order relative to requests in that same batch.
+        if(envelopes.some(msg=>msg.method==='notifications/tools/list_changed'&&!has(msg,'id')&&!has(msg,'result')&&!has(msg,'error')&&(!has(msg,'params')||(msg.params!==null&&typeof msg.params==='object')))){boundary();uncertainRequestBatchEnd=batch.end;}
+      }else{
+        // Duplicate response IDs in one observation have no trustworthy order.
+        const seen=new Set<string>(),duplicates=new Set<string>();
+        for(const msg of envelopes)if(validId(msg.id)){
+          const key=typeof msg.id+':'+String(msg.id);
+          if(seen.has(key))duplicates.add(key);else seen.add(key);
+        }
+        for(const key of duplicates){
+          const earlier=pending.get(key);if(earlier!==undefined){frames[earlier].status='ambiguous';pending.delete(key);}
+          ambiguous.add(key);
+        }
+        if(duplicates.size)anomalies.push('Recorded response batch contained duplicate IDs; responses were not attributed.');
+        const catalogObservations=envelopes.filter(msg=>{
+          if(!validId(msg.id))return false;
+          const key=typeof msg.id+':'+String(msg.id);
+          if(ambiguous.has(key)||has(msg,'error')||!has(msg,'result'))return false;
+          const result=record(msg.result),ordinal=pending.get(key);
+          return result.isError!==true&&Array.isArray(result.tools)&&(ordinal===undefined||frames[ordinal].method==='tools/list');
+        }).length;
+        if(catalogObservations>1){
+          // Multiple concurrent catalog observations can be retained for review,
+          // but their order cannot establish a current schema for later calls.
+          boundary();
+          anomalies.push('Recorded response batch contained multiple catalog observations; current schema order is unavailable.');
+        }else if(catalogObservations===1){
+          // Result arrays may be returned in any order. Calls already outstanding
+          // alongside a catalog response cannot assume which schema applied.
+          for(const ordinal of pending.values()){
+            const observed=schemaEvidence[ordinal];if(observed?.kind==='observed')observed.crossedBoundary=true;
+          }
+        }
+        if(catalogObservations>1)uncertainCatalogBatchEnd=batch.end;
+      }
+    }
+    const batchCatalogEligible=uncertainCatalogBatchEnd===undefined||index>=uncertainCatalogBatchEnd;
     const evidence=recorded?.[index];
     const lineNumber=evidence?.line??index+1;
     // A lifecycle observation does not prove a fresh session. Conversely,
@@ -168,7 +245,7 @@ function parseMessages(messages:unknown[],recorded?:readonly RecordedRpc[]):Pars
         anomalies.push(`Message ${lineNumber}: malformed JSON-RPC request`);continue;
       }
       const params=record(msg.params);
-      if(!recorded&&!presentId&&msg.method==='notifications/tools/list_changed')boundary();
+      if(!recorded&&!activeBatch&&!presentId&&msg.method==='notifications/tools/list_changed')boundary();
       const cursorRequest=msg.method==='tools/list'&&observeCursor(params,'cursor');
       let status=presentId?'pending':'notification';
       if(presentId&&!validId(msg.id)){
@@ -183,7 +260,7 @@ function parseMessages(messages:unknown[],recorded?:readonly RecordedRpc[]):Pars
       const frame:Frame={ordinal:frames.length,rpcId:id,method:msg.method,toolName:typeof params.name==='string'?params.name:'',status,durationMs:null,request:redact(msg),response:null,timestamp};
       const prior=priorNames.get(frame.toolName);
       schemaEvidence.push(frame.method!=='tools/call'?null:prior===undefined?{kind:'unobserved'}:prior===null?{kind:'ambiguous'}:{kind:'observed',toolIndex:prior});
-      frames.push(frame);if(frame.method==='tools/list'){listEpochs.set(frame.ordinal,catalogEpoch);if(!has(params,'cursor')&&(!has(msg,'params')||!Array.isArray(msg.params)))initialListRequests.add(frame.ordinal);}if(cursorRequest)cursorRequests.add(frame.ordinal);if(status==='pending')pending.set(pairKey,frame.ordinal);
+      frames.push(frame);if(frame.method==='tools/list'){listEpochs.set(frame.ordinal,uncertainRequestBatchEnd!==undefined&&index<uncertainRequestBatchEnd?-1:catalogEpoch);if(!has(params,'cursor')&&(!has(msg,'params')||!Array.isArray(msg.params)))initialListRequests.add(frame.ordinal);}if(cursorRequest)cursorRequests.add(frame.ordinal);if(status==='pending')pending.set(pairKey,frame.ordinal);
       continue;
     }
     const error=record(msg.error);
@@ -198,12 +275,12 @@ function parseMessages(messages:unknown[],recorded?:readonly RecordedRpc[]):Pars
     const matched=pending.get(pairKey);
     if(matched===undefined){
       // An independent successful tools/list response is a reviewable surface, not a matched call.
-      if(!recorded&&presentResult&&result.isError!==true&&Array.isArray(resultTools)){observeCatalog(resultTools,observeCursor(result,'nextCursor'));}
+      if(!recorded&&presentResult&&result.isError!==true&&Array.isArray(resultTools)){observeCatalog(resultTools,observeCursor(result,'nextCursor'),undefined,batchCatalogEligible);}
       anomalies.push(`Message ${lineNumber}: orphan response id`);continue;
     }
     const frame=frames[matched];frame.response=redact(msg);frame.status=presentError?'error':record(msg.result).isError===true?'tool error':'ok';
     const elapsed=Date.parse(timestamp)-Date.parse(frame.timestamp);frame.durationMs=Number.isFinite(elapsed)&&elapsed>=0?elapsed:null;
-    if(frame.status==='ok'&&presentResult&&frame.method==='tools/list'&&Array.isArray(resultTools)){observeCatalog(resultTools,observeCursor(result,'nextCursor')||cursorRequests.has(frame.ordinal),evidence?.catalogIdentity,listEpochs.get(frame.ordinal)===catalogEpoch,initialListRequests.has(frame.ordinal)&&!has(result,'nextCursor'));}
+    if(frame.status==='ok'&&presentResult&&frame.method==='tools/list'&&Array.isArray(resultTools)){observeCatalog(resultTools,observeCursor(result,'nextCursor')||cursorRequests.has(frame.ordinal),evidence?.catalogIdentity,batchCatalogEligible&&listEpochs.get(frame.ordinal)===catalogEpoch,initialListRequests.has(frame.ordinal)&&!has(result,'nextCursor'));}
     pending.delete(pairKey);
   }
   if (!recorded && !frames.length && !surfaceObserved) throw new Error('No JSON-RPC messages or tool definitions found. Paste a tools/list result or JSONL frames.');

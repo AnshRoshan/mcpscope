@@ -78,6 +78,9 @@ jobs:
       - name: Verify saved surfaces and auth hints in Node-only package
         run: node --test tests/portable-saved-surface.test.mjs
 
+      - name: Verify count-only saved-surface comparison in Node-only package
+        run: node --test tests/surface-compare-cli.test.mjs
+
       # Browser test must pass against real Chromium. Do not silently skip
       # or download a browser through the test; use the runner's installed Chrome.
       - name: Verify runner's Chrome
@@ -162,6 +165,18 @@ jobs:
 
       - name: Fictional inventory incident walkthrough
         run: node --test tests/inventory-investigation.browser.test.mjs
+
+      - name: Verify retained configuration findings triage
+        run: node --test tests/config-findings-triage.browser.test.mjs
+
+      - name: Independent capture timing comparison
+        run: node --test tests/capture-timing-comparison.browser.test.mjs
+
+      - name: Count-only portable static comparison brief
+        run: node --test tests/diff-report.browser.test.mjs
+
+      - name: Verify documented historical generic batch import
+        run: node --test tests/legacy-batch-fixture.browser.test.mjs
 
       - name: Verify tracked files are unchanged
         run: git diff --exit-code

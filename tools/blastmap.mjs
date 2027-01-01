@@ -21,12 +21,14 @@ const usage={
  portability:'node tools/blastmap.mjs portability <sanitized-config.json>',
  scan:'node tools/blastmap.mjs scan <config.json> [--artifact <review.json>] [--out <review.html>] [--fail-on <low|medium|high|critical>] [--summary-json]',
  diff:'node tools/blastmap.mjs diff <before.json> <after.json>',
+ 'diff-report':'node tools/blastmap.mjs diff-report <before.json> <after.json> <output.html>',
  report:'node tools/blastmap.mjs report <artifact.json> <output.html>'
 };
 const descriptions={
  portability:'Count-only JSON preflight against common portable Copilot fields, without identifying the client, resolving values or converting the file. Review-needed exits 0 (not a pass/fail gate).',
  scan:'Review a supported MCP configuration as static JSON. --artifact writes JSON; --out writes HTML. --fail-on applies the chosen minimum severity. --summary-json writes counts and gate status as one JSON object to stdout (no resource, tool or credential names).',
  diff:'Compare findings in two valid JSON artifacts with compatible schema and rules versions. Removed fingerprints are not proof of remediation.',
+ 'diff-report':'Render a count-only printable comparison of two valid compatible static artifacts. No raw fingerprints, identities or claims of verified remediation.',
  report:'Render a valid JSON review artifact as local HTML.'
 };
 const limits='Limits: configuration 200,000 UTF-8 bytes, 100 servers, 200 tools per server, 1,000 declarations, 500 credential/environment references and 500 distinct findings. Diff/report artifacts: 1 MiB each.';
@@ -43,7 +45,7 @@ function help(command){
  if(command){
   lines.push('Usage: '+usage[command],'',descriptions[command]);
  }else{
-  lines.push('Usage:',...Object.values(usage).map(v=>'  '+v),'  node tools/blastmap.mjs help [scan|diff|report|portability]','  node tools/blastmap.mjs --help','  node tools/blastmap.mjs --version','','Choose a command for focused help, e.g. node tools/blastmap.mjs scan --help.');
+  lines.push('Usage:',...Object.values(usage).map(v=>'  '+v),'  node tools/blastmap.mjs help [scan|diff|diff-report|report|portability]','  node tools/blastmap.mjs --help','  node tools/blastmap.mjs --version','','Choose a command for focused help, e.g. node tools/blastmap.mjs scan --help.');
  }
  lines.push('',limits,output,'',exitCodes,'',scope,'','Portable workbench (prebuilt extracted folder, Node.js only):','  node server.mjs','  Open http://127.0.0.1:4317 in your browser; stop with Ctrl+C.','  Optional fresh-package integrity check: node verify-package.mjs (not a signature).','  Source checkout (Bun needed for build): bun install --frozen-lockfile --ignore-scripts','  bun run build:standalone; then node server.mjs.');
  return lines.join('\n');
@@ -154,6 +156,13 @@ try{
   const {reviewPortability}=await import('./client-portability.mjs');
   console.log(JSON.stringify(reviewPortability(JSON.parse(readBoundedUtf8(args[0],200000))),null,2));
  }else if(cmd==='diff'){const [a,b]=args;if(args.length!==2||!a||!b)throw Error('Usage: diff <before.json> <after.json>');const before=artifact(a),after=artifact(b);if(before.schemaVersion!==after.schemaVersion||before.rulesVersion!==after.rulesVersion)throw Error('Incompatible report versions');console.log(JSON.stringify({...compare(before,after),coverageLimited:Boolean(before.coverage.truncated||after.coverage.truncated),note:'Fingerprint drift is not proof of remediation; truncated coverage is incomplete.'},null,2));}
+ else if(cmd==='diff-report'){
+  const [before,after,output]=args;if(args.length!==3||args.some(arg=>!arg||arg.startsWith('--')))throw Error('Expected two input artifacts and a new output file');
+  const {renderComparisonBrief}=await import('./comparison-brief.mjs');
+  const document=renderComparisonBrief(artifact(before),artifact(after));
+  fs.writeFileSync(output,document,{flag:'wx'});
+  console.log('Wrote count-only comparison HTML. Review before sharing.');
+ }
  else if(cmd==='report'){const [a,b]=args;if(args.length!==2||!a||!b)throw Error('Usage: report <artifact.json> <output.html>');fs.writeFileSync(b,html(artifact(a)),{flag:'wx'});console.log(`Wrote ${b}`);}
- else throw Error('Usage: scan | diff | report | portability. Static only; no config commands are executed.');
+ else throw Error('Usage: scan | diff | diff-report | report | portability. Static only; no config commands are executed.');
 }catch(e){console.error(JSON.stringify({error:{code:'SCAN_ERROR',message:'Review failed; check the input format, file limits and output path.'}}));process.exitCode=1;}

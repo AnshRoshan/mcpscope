@@ -1,6 +1,6 @@
 # Offline automation with a count-only scan summary
 
-**Availability:** current source and later portable packages that explicitly include this workflow. Not in the v0.1.0-preview.5 ZIP.
+**Availability:** current source and the v0.1.0-preview.6 portable ZIP (earlier preview.5 does not include this workflow).
 
 From the source checkout, try the fictional review:
 
@@ -43,3 +43,5 @@ node tools/blastmap.mjs portability docs/examples/editor-portability.json
 See [portability guidance](client-portability.md) for the distinction between file-level and per-server count-only hints. It has no gate or risk score, performs no automatic conversion, and returns zero when it produces valid guidance, even when review is needed.
 
 In a Node-only portable folder, substitute a path to a small independently sanitized JSON file. Do not assume the source checkout's example directory is included in a portable download. Neither command connects to configured endpoints or launches declared MCP server commands.
+
+For a low-disclosure printable comparison of two previously saved static artifacts, use the [count-only comparison brief](comparison-brief.md). It is intentionally separate from score gates and detailed fingerprint diff.

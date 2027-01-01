@@ -41,7 +41,7 @@ export type Change={tool:string;kind:string;detail:string;breaking:boolean};
 export function compareSurfaces(before:Tool[],after:Tool[]):Change[]{
   // A masked name (including a literal placeholder) cannot establish identity
   // across observations. Count such definitions without attributing drift.
-  const masked=(tool:Tool)=>typeof tool.name==='string'&&tool.name.includes('[REDACTED]');
+  const masked=(tool:Tool)=>typeof tool.name==='string'&&containsMaskedEvidence(tool.name);
   const maskedBefore=before.filter(masked).length,maskedAfter=after.filter(masked).length;
   const a=groups(before.filter(t=>!masked(t))),b=groups(after.filter(t=>!masked(t))),changes:Change[]=[];
   if(maskedBefore||maskedAfter)changes.push({tool:'[REDACTED]',kind:'ambiguous',detail:`Masked tool identities not compared: ${maskedBefore} before / ${maskedAfter} after definitions; changes indeterminate, inspect manually.`,breaking:false});

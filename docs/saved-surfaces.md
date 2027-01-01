@@ -17,6 +17,8 @@
 
 These files describe fictional traffic only, with no real server, endpoint, credentials, tool execution or live capture. Each is an actual browser export of one fictional retained request/response pair with frameCoverage of all-retained. That tells you about retained frames, not catalog completeness. The real Chromium import through the loopback saved-surface endpoint accepted the first two with the exact projection below and rejected the absent-catalog export, preserving the current comparison. The synthetic cursor stays in the original paged artifact but is absent from the returned projection.
 
+For headless count-only comparison of two supplied artifacts, see the [offline saved-surface comparison CLI](offline-surface-compare.md), in source or a portable package explicitly including that command.
+
 ## Evidence and privacy boundary
 
 The verified loopback endpoint recognizes mcpscope/capture-1, validates a supplied artifact and returns only its snapshot projection: kind, origin (supplied-artifact), name, createdAt, surface (tool definitions), surfaceObserved, surfaceCoverage, frameCoverage, frameCount, retainedFrameCount, and optional provenance. Original frames, metrics, inspection, result issues and arbitrary extra fields are not returned in this projection; the UI retains only that projection as an independent snapshot. Contradictory metadata or an absent tool catalog is rejected, not interpreted as an empty observed surface.

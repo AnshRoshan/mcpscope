@@ -42,7 +42,9 @@ test('keyboard modal workflows on desktop and mobile, including focus return and
    await opener.evaluate(el=>el.focus());
    await focused(page,imp.locator('#capture-name'));
    await page.keyboard.press('Tab');
-   await focused(page,imp.getByRole('button',{name:'Load fictional example'}));
+   await focused(page,imp.getByRole('button',{name:'Load fictional example',exact:true}));
+   await page.keyboard.press('Tab');
+   await focused(page,imp.getByRole('button',{name:'Load fictional inventory tutorial',exact:true}));
    await page.keyboard.press('Tab');
    assert.ok(await imp.locator('#capture-file').evaluate(el=>el===document.activeElement),'native file chooser is keyboard focusable');
    assert.ok(await imp.locator('.file-label').evaluate(el=>getComputedStyle(el).outlineStyle==='solid'),'visibly indicated file chooser focus');

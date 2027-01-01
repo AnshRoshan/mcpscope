@@ -146,3 +146,93 @@ test('fictional inventory investigation guide reproduces actual static, temporal
   assert.deepEqual(errors,[]);assert.deepEqual(outbound,[]);await context.close();
  }finally{if(browser)await browser.close();server.closeAllConnections();await new Promise(r=>server.close(r));}
 });
+test('built-in fictional inventory tutorial is an explicit generic draft, identical to the downloadable recording',{timeout:90000},async()=>{
+ const server=await start(0),base='http://127.0.0.1:'+server.address().port;let browser;
+ try{
+  const expected=(await readFile(fixture('recorded-incident.ndjson'),'utf8')).replace(/\r\n/g,'\n').trimEnd();
+  assert.equal(expected.split('\n').length,20);
+  assert.ok(Buffer.byteLength(expected)<1_048_576);
+  browser=await chromium.launch({executablePath:browserPath(),headless:true,args:['--disable-background-networking','--disable-component-update','--disable-sync','--no-first-run','--no-default-browser-check','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
+  for(const width of [1280,320,360]){
+   const context=await browser.newContext({viewport:{width,height:820},serviceWorkers:'block'}),outbound=[],errors=[],posts=[];
+   await context.route('**/*',r=>{const url=r.request().url();if(!url.startsWith(base+'/')){outbound.push(url);return r.abort();}if(r.request().method()==='POST')posts.push(new URL(url).pathname);return r.continue();});
+   const page=await context.newPage();page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message));
+   await page.goto(base);
+   const opener=page.locator('.top-actions button'),modal=page.getByRole('dialog',{name:'Import capture'});
+   const quick=modal.getByRole('button',{name:'Load fictional example',exact:true});
+   const tutorial=modal.getByRole('button',{name:'Load fictional inventory tutorial',exact:true});
+   const name=modal.locator('#capture-name'),draft=modal.locator('#capture-text'),format=modal.locator('#capture-format');
+   const list=page.locator('.capture-item');
+   const focused=async locator=>assert.ok(await locator.evaluate(el=>el===document.activeElement),'keyboard focus lost');
+   const open=async()=>{await opener.focus();await opener.press('Enter');await modal.waitFor();await focused(name);assert.equal(await name.inputValue(),'');assert.equal(await draft.inputValue(),'');assert.equal(await format.inputValue(),'generic');};
+   const checkDraft=async()=>{assert.equal(await name.inputValue(),'Fictional inventory incident');assert.equal(await draft.inputValue(),expected);};
+   const chooseByKeyboard=async()=>{await name.focus();await page.keyboard.press('Tab');await focused(quick);await page.keyboard.press('Tab');await focused(tutorial);await page.keyboard.press('Enter');await focused(tutorial);await checkDraft();};
+   const cancel=async()=>{await page.keyboard.press('Escape');await modal.waitFor({state:'hidden'});await focused(opener);};
+   async function submit(){
+    const pending=page.waitForResponse(r=>r.url()===base+'/api/capture'&&r.request().method()==='POST');
+    await modal.getByRole('button',{name:'Import capture',exact:true}).click();
+    const response=await pending;assert.equal(response.status(),200);
+    const request=JSON.parse(response.request().postData()),capture=await response.json();
+    await modal.waitFor({state:'hidden'});return {request,capture};
+   }
+   await open();
+   assert.match(await modal.locator('#capture-sample-help').textContent(),/replace this draft only/);
+   // At compact widths the clearly separate samples are reachable and fit the dialog.
+   const tutorialBounds=await tutorial.boundingBox();
+   assert.ok(tutorialBounds.x>=0&&tutorialBounds.x+tutorialBounds.width<=width+1);
+   assert.ok(await modal.locator('.modal-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   if(width<=360)assert.ok(tutorialBounds.height>=44);
+   if(width!==1280){
+    await chooseByKeyboard();assert.deepEqual(posts,[]);assert.equal(await list.count(),0);
+    await cancel();assert.deepEqual(posts,[]);assert.equal(await list.count(),0);
+   }else{
+    // Preserve the simple example and prove it is not replaced by the new fixture.
+    await quick.click();assert.equal(await name.inputValue(),'Fictional example');assert.equal((await draft.inputValue()).split('\n').length,5);
+    assert.deepEqual(posts,[]);const simple=await submit();assert.equal(simple.capture.frames.length,3);
+    assert.ok(simple.capture.frames.some(f=>f.toolName==='unexpected_lookup'));
+    assert.equal(await list.count(),1);assert.deepEqual(posts,['/api/capture']);
+    await open();
+    await format.selectOption('mcporter');assert.equal(await quick.count(),0);assert.equal(await tutorial.count(),0);
+    await format.selectOption('generic');assert.equal(await tutorial.count(),1);
+    await chooseByKeyboard();assert.deepEqual(posts,['/api/capture']);assert.equal(await list.count(),1);
+    await cancel();assert.equal(await list.count(),1);assert.deepEqual(posts,['/api/capture']);
+    await open();
+    // A pending file read cannot overwrite an explicitly chosen tutorial draft.
+    await page.evaluate(()=>{
+     const original=File.prototype.arrayBuffer;
+     File.prototype.arrayBuffer=async function(){
+      if(this.name==='fictional-delayed.json'){
+       window.tutorialReadPending=true;
+       await new Promise(resolve=>{window.releaseTutorialRead=resolve;});
+       const bytes=await original.call(this);window.tutorialReadComplete=true;return bytes;
+      }
+      return original.call(this);
+     };
+    });
+    await modal.locator('#capture-file').setInputFiles({name:'fictional-delayed.json',mimeType:'application/json',buffer:Buffer.from('{"tools":[]}')});
+    await page.waitForFunction(()=>window.tutorialReadPending===true);
+    await tutorial.click();await checkDraft();
+    await page.evaluate(()=>window.releaseTutorialRead());await page.waitForFunction(()=>window.tutorialReadComplete===true);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await checkDraft();
+    assert.deepEqual(posts,['/api/capture']);assert.equal(await list.count(),1);
+    const incident=await submit();
+    assert.equal(incident.request.name,'Fictional inventory incident');assert.equal(incident.request.text,expected);
+    assert.equal(incident.capture.frames.length,11);assert.equal(incident.capture.inputReviews.length,8);assert.equal(incident.capture.resultIssues.length,4);
+    assert.equal(incident.capture.inputReviews.find(r=>r.ordinal===3).status,'valid');
+    assert.equal(incident.capture.resultIssues.find(r=>r.ordinal===3).reason,'catalog-changed');
+    assert.doesNotMatch(JSON.stringify(incident.capture),new RegExp(marker));
+    assert.equal(await list.count(),2);assert.equal(await page.locator('.traffic-table tbody tr').count(),11);
+    const nav=page.getByRole('navigation',{name:'Main navigation'});
+    await nav.getByRole('button',{name:'Tools',exact:true}).click();
+    const evidence=page.getByRole('region',{name:'Recorded call evidence'}),picker=evidence.getByLabel('Recorded call',{exact:true});
+    await picker.selectOption('3');
+    assert.deepEqual(await evidence.locator('dd strong').allTextContents(),['Result received','Matches observed schema','Catalog changed']);
+    await list.filter({hasText:'Fictional example'}).click();
+    await nav.getByRole('button').filter({has:page.getByText('Traffic',{exact:true})}).click();
+    assert.equal(await page.locator('.traffic-table tbody tr').count(),3);
+    assert.deepEqual(posts,['/api/capture','/api/capture'],'no implicit capture or configuration review requests');
+   }
+   assert.deepEqual(errors,[]);assert.deepEqual(outbound,[]);await context.close();
+  }
+ }finally{if(browser)await browser.close();server.closeAllConnections();await new Promise(r=>server.close(r));}
+});
