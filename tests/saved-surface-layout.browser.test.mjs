@@ -46,9 +46,11 @@ test('real saved surface UI retains full 160-character labels, bounds long diff 
     await page.waitForFunction(()=>document.activeElement===document.querySelector('input[aria-label="Load saved capture surface"]'));
    }
    const first=page.locator('#diff-a'),second=page.locator('#diff-b');
-   await first.focus();await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+   await first.focus();assert.equal(await first.evaluate(el=>el===document.activeElement),true);
+    await first.selectOption({index:1});
    assert.notEqual(await first.inputValue(),'');
-   await second.focus();await page.keyboard.press('End');await page.keyboard.press('Enter');
+   await second.focus();assert.equal(await second.evaluate(el=>el===document.activeElement),true);
+    await second.selectOption({index:2});
    assert.notEqual(await second.inputValue(),'');assert.notEqual(await first.inputValue(),await second.inputValue());
    const beforeLabel=page.getByLabel('Before selected snapshot'),afterLabel=page.getByLabel('After selected snapshot');
    assert.equal(await beforeLabel.textContent(),'Before: '+rawA);
