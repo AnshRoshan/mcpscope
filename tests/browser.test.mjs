@@ -76,12 +76,12 @@ test('integrated browser journey: static preflight, recorded evidence, export, a
   assert.deepEqual(JSON.parse(configDownload),configReport);
 
   await importCapture();
-  await visible(page.getByText('schema !',{exact:true}));
+  await visible(page.getByText('schema note',{exact:true}));
   const callRow=page.locator('.traffic-table tbody tr').filter({hasText:'50 ms'});
   assert.equal(await callRow.count(),1);
   await callRow.click();
   const drawer=page.locator('.detail-drawer');
-  assert.match(await visible(drawer),/OUTPUT SCHEMA/);
+  assert.match(await visible(drawer),/OUTPUT REVIEW NOTE/);
   await drawer.getByRole('button',{name:'Request',exact:true}).click();
   const requestPreview=await visible(drawer.locator('.json-view'));
   assert.match(requestPreview,/\[REDACTED\]/);

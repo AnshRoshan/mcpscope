@@ -1,13 +1,18 @@
 import Ajv2020 from 'ajv/dist/2020.js';
 import {redactText} from './redaction.mjs';
 import type {RecordedScope,RecordedRpc} from './mcporter';
+import {createInputArgumentReviewer,type InputArgumentReview,type InputSchemaEvidence} from './input-schema-review.ts';
+import {createCachedSchemaCompiler} from './schema-compiler.ts';
 
 export type Tool = { name?: string; description?: string; inputSchema?: unknown; outputSchema?: unknown; annotations?: unknown; [key:string]:unknown };
 export type Frame = { ordinal:number; rpcId:string; method:string; toolName:string; status:string; durationMs:number|null; request:unknown; response:unknown; timestamp:string };
 export type Violation = { tool:string; path:string; rule:string; message:string };
 // A capture is not a trusted schema registry. Scope compilation to this review
 // and do not register individual tool schemas as external reference targets.
-function reviewValidator(){return new Ajv2020({allErrors:true,strict:false,addUsedSchema:false});}
+export function createOutputSchemaCompiler(){
+  const validator=new Ajv2020({allErrors:true,strict:false,addUsedSchema:false});
+  return createCachedSchemaCompiler(schema=>validator.compile(schema));
+}
 const secretKey = /^(authorization|proxy[_-]?authorization|cookie|set-cookie|x-api-key|api[_-]?key|(?:access|refresh|session)[_-]?token|token|password|client[_-]?secret|secret|private[_-]?key|(?:aws[_-]?)?secret[_-]?access[_-]?key|database[_-]?url|connection[_-]?string)$/i;
 const headerKey = /^(?:(?:request|response)[_-]?)?headers$/i;
 export function redact(value:unknown, key = ''):unknown {
@@ -34,7 +39,8 @@ export function redact(value:unknown, key = ''):unknown {
 }
 function record(v:unknown): Record<string,unknown> { return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string,unknown> : {}; }
 export type SurfaceCoverage='observed'|'pagination-observed'|'unknown';
-export type ParsedCapture={frames:Frame[];tools:Tool[];anomalies:string[];surfaceObserved:boolean;surfaceCoverage:SurfaceCoverage};
+export type CatalogEvidence=({kind:'observed';toolIndex:number}|{kind:'ambiguous'}|{kind:'unobserved'})&{crossedBoundary?:true};
+export type ParsedCapture={frames:Frame[];tools:Tool[];anomalies:string[];surfaceObserved:boolean;surfaceCoverage:SurfaceCoverage;schemaEvidence:(CatalogEvidence|null)[]};
 export function parseCapture(text:string):ParsedCapture {
   if (new TextEncoder().encode(text).length > 1_048_576) throw new Error('Capture exceeds 1 MiB. Split the file and import each part separately.');
   const input = text.trim();
@@ -65,52 +71,93 @@ function parseMessages(messages:unknown[],recorded?:readonly RecordedRpc[]):Pars
     return seen;
   };
   const cursorRequests=new Set<number>();
-  const repeatedCatalogs=new Set<string>();
-  function observeCatalog(definitions:unknown[],paged:boolean,identityWitness?:string|null){
+  const initialListRequests=new Set<number>();
+  const repeatedCatalogs=new Map<string,{start:number;end:number}>();
+  // Surface history remains aggregate; this separate index records only prior
+  // definitions in the current observation interval, never future definitions.
+  const schemaEvidence:(CatalogEvidence|null)[]=[];
+  const priorNames=new Map<string,number|null>();
+  const listEpochs=new Map<number,number>();let catalogEpoch=0;
+  function observeRange(range:{start:number;end:number},replaceMissing:boolean){
+    // A later unpaged observation that omits a name does not prove removal,
+    // but no longer supports using the earlier definition as current evidence.
+    // Continuation pages are different: observed names can span pages.
+    if(replaceMissing){
+      const names=new Set(tools.slice(range.start,range.end).map(t=>t.name).filter((name):name is string=>typeof name==='string'));
+      for(const name of priorNames.keys())if(!names.has(name))priorNames.delete(name);
+    }
+    for(let i=range.start;i<range.end;i++){
+      const name=tools[i]?.name;
+      if(typeof name!=='string'||!name)continue;
+      if(!priorNames.has(name))priorNames.set(name,i);
+      else if(priorNames.get(name)!==i)priorNames.set(name,null);
+    }
+    // Distinct definitions observed while a call is outstanding can also make
+    // the result-time contract uncertain even without an explicit notification.
+    for(const ordinal of pending.values()){
+      const observed=schemaEvidence[ordinal];
+      if(observed?.kind==='observed'&&priorNames.get(frames[ordinal].toolName)!==observed.toolIndex)observed.crossedBoundary=true;
+    }
+  }
+  function boundary(){
+    priorNames.clear();catalogEpoch++;
+    for(const ordinal of pending.values()){const observed=schemaEvidence[ordinal];if(observed)observed.crossedBoundary=true;}
+  }
+  function observeCatalog(definitions:unknown[],paged:boolean,identityWitness?:string|null,eligible=true,completeObservation=false){
+    const replaceMissing=completeObservation&&!paged&&definitions.every(value=>{const name=record(value).name;return typeof name==='string'&&!!name.trim();});
     surfaceObserved=true;
     // Repeated identical decoded, unpaginated catalog arrays are redundant
     // surface observations, not extra tool definitions. Do not collapse
     // individual names across distinct catalogs, known pages or duplicates
     // inside one catalog. Compare before masking: raw differences must not
     // disappear merely because their retained redacted representations agree.
+    let witness:string|null=null;
     if(!paged&&recorded){
-      // The adapter determined equality before masking; no witness means no dedup.
-      if(identityWitness!==null&&identityWitness!==undefined){
-        if(repeatedCatalogs.has(identityWitness))return;
-        repeatedCatalogs.add(identityWitness);
-      }
+      witness=identityWitness??null;
     }else if(!paged){
       let lossyNumber=false;
       const identity=JSON.stringify(definitions,(_key,value)=>{
         if(typeof value==='number'&&(!Number.isFinite(value)||Object.is(value,-0)||Number.isInteger(value)&&!Number.isSafeInteger(value)))lossyNumber=true;
         return value;
       });
-      if(!lossyNumber){
-        if(repeatedCatalogs.has(identity))return;
-        repeatedCatalogs.add(identity);
-      }
+      if(!lossyNumber)witness=identity;
+    }
+    if(witness!==null){
+      const previous=repeatedCatalogs.get(witness);
+      if(previous){if(eligible)observeRange(previous,replaceMissing);return;}
     }
     if(tools.length+definitions.length>1000)throw Error('Capture tool limit exceeded.');
+    const range={start:tools.length,end:tools.length+definitions.length};
     tools.push(...definitions.map(record) as Tool[]);
+    if(witness!==null)repeatedCatalogs.set(witness,range);
+    if(eligible)observeRange(range,replaceMissing);
   }
   // Numeric ids that cannot be represented exactly as safe integers must not be correlated.
   const validId=(id:unknown)=>typeof id==='string'||typeof id==='number'&&Number.isSafeInteger(id);
   let lastLifecycleObservation:number|undefined;
+  let lastCatalogChangeObservation:number|undefined;
   for (const [index,raw] of messages.entries()) {
     const evidence=recorded?.[index];
     const lineNumber=evidence?.line??index+1;
     // A lifecycle observation does not prove a fresh session. Conversely,
     // crossing one cannot support a certain pending request/response pair.
-    if(evidence&&lastLifecycleObservation!==undefined&&evidence.lifecycleObservations!==lastLifecycleObservation&&pending.size){
-      for(const [key,ordinal] of pending){frames[ordinal].status='ambiguous';ambiguous.add(key);}
-      pending.clear();
-      anomalies.push(`Message ${lineNumber}: intervening transport lifecycle observation; outstanding requests left unresolved.`);
+    if(evidence&&lastLifecycleObservation!==undefined&&evidence.lifecycleObservations!==lastLifecycleObservation){
+      boundary();
+      if(pending.size){
+        for(const [key,ordinal] of pending){frames[ordinal].status='ambiguous';ambiguous.add(key);}
+        pending.clear();
+        anomalies.push(`Message ${lineNumber}: intervening transport lifecycle observation; outstanding requests left unresolved.`);
+      }
     }
-    if(evidence)lastLifecycleObservation=evidence.lifecycleObservations;
+    if(evidence){
+      lastLifecycleObservation=evidence.lifecycleObservations;
+      if(lastCatalogChangeObservation!==undefined&&evidence.catalogChangeObservations!==lastCatalogChangeObservation)boundary();
+      lastCatalogChangeObservation=evidence.catalogChangeObservations;
+    }
     const wrapper=record(raw); const msg=evidence?wrapper:record(wrapper.message ?? wrapper.payload ?? raw);
     const result=record(msg.result),resultTools=result.tools;
     const directTools:unknown[]|null=Array.isArray(raw) ? raw : Array.isArray(wrapper.tools) ? wrapper.tools : Array.isArray(resultTools) ? resultTools : null;
-    if (!recorded && directTools && !has(msg,'jsonrpc')) { observeCatalog(directTools,observeCursor(Array.isArray(wrapper.tools)?wrapper:result,'nextCursor'));continue; }
+    if (!recorded && directTools && !has(msg,'jsonrpc') && wrapper.isError!==true && result.isError!==true) { observeCatalog(directTools,observeCursor(Array.isArray(wrapper.tools)?wrapper:result,'nextCursor'));continue; }
     if (msg.jsonrpc !== '2.0') { anomalies.push(`Message ${lineNumber}: expected a JSON-RPC 2.0 object`); continue; }
     const presentId=has(msg,'id'),presentMethod=has(msg,'method'),presentResult=has(msg,'result'),presentError=has(msg,'error');
     const id=validId(msg.id)?String(msg.id):msg.id===null?'null':'';
@@ -121,6 +168,7 @@ function parseMessages(messages:unknown[],recorded?:readonly RecordedRpc[]):Pars
         anomalies.push(`Message ${lineNumber}: malformed JSON-RPC request`);continue;
       }
       const params=record(msg.params);
+      if(!recorded&&!presentId&&msg.method==='notifications/tools/list_changed')boundary();
       const cursorRequest=msg.method==='tools/list'&&observeCursor(params,'cursor');
       let status=presentId?'pending':'notification';
       if(presentId&&!validId(msg.id)){
@@ -133,7 +181,9 @@ function parseMessages(messages:unknown[],recorded?:readonly RecordedRpc[]):Pars
         anomalies.push(`Message ${lineNumber}: repeated pending request id; response not attributed`);
       }
       const frame:Frame={ordinal:frames.length,rpcId:id,method:msg.method,toolName:typeof params.name==='string'?params.name:'',status,durationMs:null,request:redact(msg),response:null,timestamp};
-      frames.push(frame);if(cursorRequest)cursorRequests.add(frame.ordinal);if(status==='pending')pending.set(pairKey,frame.ordinal);
+      const prior=priorNames.get(frame.toolName);
+      schemaEvidence.push(frame.method!=='tools/call'?null:prior===undefined?{kind:'unobserved'}:prior===null?{kind:'ambiguous'}:{kind:'observed',toolIndex:prior});
+      frames.push(frame);if(frame.method==='tools/list'){listEpochs.set(frame.ordinal,catalogEpoch);if(!has(params,'cursor')&&(!has(msg,'params')||!Array.isArray(msg.params)))initialListRequests.add(frame.ordinal);}if(cursorRequest)cursorRequests.add(frame.ordinal);if(status==='pending')pending.set(pairKey,frame.ordinal);
       continue;
     }
     const error=record(msg.error);
@@ -148,20 +198,19 @@ function parseMessages(messages:unknown[],recorded?:readonly RecordedRpc[]):Pars
     const matched=pending.get(pairKey);
     if(matched===undefined){
       // An independent successful tools/list response is a reviewable surface, not a matched call.
-      if(!recorded&&presentResult&&Array.isArray(resultTools)){observeCatalog(resultTools,observeCursor(result,'nextCursor'));}
+      if(!recorded&&presentResult&&result.isError!==true&&Array.isArray(resultTools)){observeCatalog(resultTools,observeCursor(result,'nextCursor'));}
       anomalies.push(`Message ${lineNumber}: orphan response id`);continue;
     }
     const frame=frames[matched];frame.response=redact(msg);frame.status=presentError?'error':record(msg.result).isError===true?'tool error':'ok';
     const elapsed=Date.parse(timestamp)-Date.parse(frame.timestamp);frame.durationMs=Number.isFinite(elapsed)&&elapsed>=0?elapsed:null;
-    if(presentResult&&frame.method==='tools/list'&&Array.isArray(resultTools)){observeCatalog(resultTools,observeCursor(result,'nextCursor')||cursorRequests.has(frame.ordinal),evidence?.catalogIdentity);}
+    if(frame.status==='ok'&&presentResult&&frame.method==='tools/list'&&Array.isArray(resultTools)){observeCatalog(resultTools,observeCursor(result,'nextCursor')||cursorRequests.has(frame.ordinal),evidence?.catalogIdentity,listEpochs.get(frame.ordinal)===catalogEpoch,initialListRequests.has(frame.ordinal)&&!has(result,'nextCursor'));}
     pending.delete(pairKey);
   }
   if (!recorded && !frames.length && !surfaceObserved) throw new Error('No JSON-RPC messages or tool definitions found. Paste a tools/list result or JSONL frames.');
   if(tools.length>1000)throw Error('Capture tool limit exceeded.');
-  return redact({frames,tools,anomalies,surfaceObserved,surfaceCoverage:paginationObserved?'pagination-observed':surfaceObserved?'observed':'unknown'}) as ParsedCapture;
+  return redact({frames,tools,anomalies,surfaceObserved,surfaceCoverage:paginationObserved?'pagination-observed':surfaceObserved?'observed':'unknown',schemaEvidence}) as ParsedCapture;
 }
-export function inspectTools(tools:Tool[]): {violations:Violation[]; findings:{tool:string;severity:string;rule:string;reason:string}[]} {
-  const ajv=reviewValidator();
+export function inspectTools(tools:Tool[],compile=createOutputSchemaCompiler()): {violations:Violation[]; findings:{tool:string;severity:string;rule:string;reason:string}[]} {
   const names=new Map<string,number>();for(const tool of tools)if(typeof tool.name==='string'&&tool.name.trim())names.set(tool.name,(names.get(tool.name)||0)+1);
   const violations:Violation[]=[]; const findings:{tool:string;severity:string;rule:string;reason:string}[]=[];
   for(const [i,tool] of tools.entries()){
@@ -170,7 +219,7 @@ export function inspectTools(tools:Tool[]): {violations:Violation[]; findings:{t
     else if((names.get(name)||0)>1)violations.push({tool:name,path:`/tools/${i}/name`,rule:'MCP-TOOL-NAME-AMBIGUOUS',message:'Multiple observed definitions share this name; inspect scope and revision before pairing.'});
     for(const field of ['inputSchema','outputSchema'] as const){
       if(field==='inputSchema' && !tool.inputSchema){violations.push({tool:name,path:`/tools/${i}/inputSchema`,rule:'MCP-INPUT-SCHEMA',message:'inputSchema is required.'});continue;}
-      if(tool[field]!==undefined) try { ajv.compile(tool[field] as object); } catch(e) { violations.push({tool:name,path:`/tools/${i}/${field}`,rule:'JSON-SCHEMA-2020-12',message:e instanceof Error?e.message:'Invalid JSON Schema'}); }
+      if(tool[field]!==undefined) try { compile(tool[field] as object|boolean); } catch(e) { violations.push({tool:name,path:`/tools/${i}/${field}`,rule:'JSON-SCHEMA-2020-12',message:e instanceof Error?e.message:'Invalid JSON Schema'}); }
     }
     const label=`${tool.name||''} ${tool.description||''}`;
     const rules=[{re:/\b(exec|shell|command|terminal|subprocess)\b/i,severity:'high',rule:'CAP-EXEC',reason:'May execute commands'},{re:/\b(delete|remove|drop|truncate|destroy)\b/i,severity:'warn',rule:'CAP-DESTRUCTIVE',reason:'May remove data'},{re:/\b(upload|post to|send to|webhook|http request)\b/i,severity:'warn',rule:'CAP-NETWORK',reason:'May send data over a network'},{re:/\b(file|directory|path|filesystem)\b/i,severity:'info',rule:'CAP-FILES',reason:'May access files'}];
@@ -179,19 +228,62 @@ export function inspectTools(tools:Tool[]): {violations:Violation[]; findings:{t
   }
   return {violations,findings};
 }
-export type ResultIssue={ordinal:number;tool:string;path:string;message:string};
-export function inspectResults(frames:Frame[],tools:Tool[]):ResultIssue[]{
- const ajv=reviewValidator();
+export type CaptureInputReview=InputArgumentReview&{ordinal:number};
+// A request may exist even if its reply is missing, failed or ambiguous.
+// Review the recorded arguments using request-time evidence only; later catalog
+// boundaries affect output validation, never change the original request.
+export function inspectInputs(frames:Frame[],tools:Tool[],schemaEvidence:readonly (CatalogEvidence|null)[]):CaptureInputReview[]{
+ const review=createInputArgumentReviewer(),reviews:CaptureInputReview[]=[];
+ for(const frame of frames){
+  if(frame.method!=='tools/call'||frame.status==='notification')continue;
+  const observed=schemaEvidence[frame.ordinal];
+  let evidence:InputSchemaEvidence={kind:'unobserved'};
+  if(/\[REDACTED(?: KEY(?: [0-9]+)?)?\]/.test(frame.toolName))evidence={kind:'masked'};
+  else if(observed?.kind==='ambiguous')evidence={kind:'ambiguous'};
+  else if(observed?.kind==='observed'){
+   const tool=tools[observed.toolIndex];
+   if(tool?.name===frame.toolName)evidence=tool.inputSchema===undefined?{kind:'absent'}:{kind:'eligible',schema:tool.inputSchema};
+  }
+  const params=record(record(frame.request).params);
+  reviews.push({ordinal:frame.ordinal,...review(params.arguments,evidence)});
+ }
+ return reviews;
+}
+export type OutputCatalogSkipReason='catalog-unobserved'|'catalog-ambiguous'|'catalog-changed';
+export type ResultIssue={ordinal:number;tool:string;path:string;message:string;reason?:OutputCatalogSkipReason};
+export function inspectResults(frames:Frame[],tools:Tool[],schemaEvidence?:readonly (CatalogEvidence|null)[],compile=createOutputSchemaCompiler()):ResultIssue[]{
  const issues:ResultIssue[]=[];const byName=new Map<string,Tool[]>();for(const t of tools)if(typeof t.name==='string'&&!t.name.includes('[REDACTED]')){const group=byName.get(t.name)||[];group.push(t);byName.set(t.name,group);}
  for(const frame of frames){if(frame.method!=='tools/call'||!frame.toolName||frame.status!=='ok')continue;
   // Different raw names may mask to the same label; literal placeholder names
   // cannot be distinguished either. Never use either as a schema identity.
   if(frame.toolName.includes('[REDACTED]')){issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:'/result',message:'Output validation skipped: masked tool name cannot be attributed to a schema.'});continue;}
-  const matching=byName.get(frame.toolName)||[];if(matching.length>1){issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:'/result',message:'Output validation skipped: multiple observed definitions share this tool name.'});continue;}const schema=matching[0]?.outputSchema;if(schema===undefined)continue;
+  const allMatching=byName.get(frame.toolName)||[];
+  const evidence=schemaEvidence?.[frame.ordinal];
+  let matching=allMatching;
+  if(schemaEvidence){
+   if(evidence?.crossedBoundary){
+    if(allMatching.some(t=>t.outputSchema!==undefined))issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:'/result',message:'Output validation skipped: catalog changed during the observed call.',reason:'catalog-changed'});
+    continue;
+   }
+   if(evidence?.kind==='unobserved'||!evidence){
+    if(allMatching.some(t=>t.outputSchema!==undefined))issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:'/result',message:'Output validation skipped: no prior catalog definition in the current observation interval.',reason:'catalog-unobserved'});
+    continue;
+   }
+   if(evidence.kind==='ambiguous'){
+    issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:'/result',message:'Output validation skipped: multiple prior observed definitions share this tool name.',reason:'catalog-ambiguous'});
+    continue;
+   }
+   const observed=tools[evidence.toolIndex];
+   matching=observed?.name===frame.toolName?[observed]:[];
+  }
+  if(matching.length>1){issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:'/result',message:'Output validation skipped: multiple observed definitions share this tool name.'});continue;}const schema=matching[0]?.outputSchema;if(schema===undefined)continue;
   const result=record(record(frame.response).result);
   if(result.isError===true)continue;
   try{
-   const validate=ajv.compile(schema as object|boolean);
+   const validate=compile(schema as object|boolean);
+   if((validate as typeof validate&{$async?:boolean}).$async){
+    issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:'/result/structuredContent',message:'Output validation skipped: schema could not be compiled or evaluated independently.'});continue;
+   }
    if(result.structuredContent===undefined){issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:'/result/structuredContent',message:'Declared outputSchema requires structuredContent.'});continue;}
    if(!validate(result.structuredContent))for(const error of validate.errors||[])issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:`/result/structuredContent${error.instancePath}${error.params && 'missingProperty' in error.params ? '/' + error.params.missingProperty : ''}`,message:error.message||'Output does not match schema.'});
   }catch{

@@ -23,3 +23,7 @@ node tools/blastmap.mjs scan docs/examples/config.json --artifact example-review
 Expect exit code **2** (high heuristic threshold matched), with the JSON and HTML reports created. This is an expected exit after writing reports, not a CLI failure. The capture file is imported using the browser, not the static configuration CLI. Neither workflow executes the declared tools or contacts a server.
 
 See [report interpretation](../report-interpretation.md) for what priorities, correlation and export coverage do and do not establish.
+
+## An end-to-end investigation
+
+Try the [fictional inventory incident tutorial](incident-inventory/README.md) to practice timestamped traffic filters, pre/post catalog evidence, request-time schema review, static declaration cross-check, metrics and the complete redacted export. It uses two self-contained files, with no real endpoint or command.

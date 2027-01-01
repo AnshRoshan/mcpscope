@@ -1,5 +1,5 @@
 import {parentPort,workerData} from 'node:worker_threads';
-import {parseCapture, parseRecordedScope, inspectTools, inspectResults, redact} from './src/lib/analysis.ts';
+import {parseCapture, parseRecordedScope, inspectTools, inspectInputs, inspectResults, createOutputSchemaCompiler, redact} from './src/lib/analysis.ts';
 import {scan} from './tools/engine.mjs';
 import {projectBaseline} from './tools/artifact.mjs';
 import {projectSavedSurface} from './src/lib/saved-surface.ts';
@@ -29,16 +29,18 @@ try{
    const lifecycleCounts=new Map();for(const item of normalized.lifecycle)lifecycleCounts.set(item.server,(lifecycleCounts.get(item.server)||0)+1);
    let toolCount=0;
    const captures=normalized.scopes.map(scope=>{
-    const capture=parseRecordedScope(scope);bound(capture);
+    const {schemaEvidence,...capture}=parseRecordedScope(scope);bound(capture);
     toolCount+=capture.tools.length;if(toolCount>1000)throw Error('Capture tool limit exceeded.');
+    const compileOutput=createOutputSchemaCompiler();
     const provenance={format:'mcporter',server:scope.server,initiator:scope.initiator,sessionContinuity:normalized.sessionContinuity,lifecycleCount:lifecycleCounts.get(scope.server)||0};
-    return {name:String(redact(name.slice(0,48)))+' / '+scope.server+' / '+scope.initiator,...capture,inspection:redact(inspectTools(capture.tools)),resultIssues:redact(inspectResults(capture.frames,capture.tools)),provenance};
+    return {name:String(redact(name.slice(0,48)))+' / '+scope.server+' / '+scope.initiator,...capture,inspection:redact(inspectTools(capture.tools,compileOutput)),resultIssues:redact(inspectResults(capture.frames,capture.tools,schemaEvidence,compileOutput)),inputReviews:inspectInputs(capture.frames,capture.tools,schemaEvidence),provenance};
    });
    result={kind:'mcporter-scopes',captures};
   }else{
   // parseCapture independently enforces the input limits and redacts before retaining.
-  const capture=parseCapture(text);bound(capture);
-  result={name:String(redact(name.slice(0,80))),...capture,inspection:redact(inspectTools(capture.tools)),resultIssues:redact(inspectResults(capture.frames,capture.tools))};
+  const {schemaEvidence,...capture}=parseCapture(text);bound(capture);
+  const compileOutput=createOutputSchemaCompiler();
+  result={name:String(redact(name.slice(0,80))),...capture,inspection:redact(inspectTools(capture.tools,compileOutput)),resultIssues:redact(inspectResults(capture.frames,capture.tools,schemaEvidence,compileOutput)),inputReviews:inspectInputs(capture.frames,capture.tools,schemaEvidence)};
   }
   // Inspection and result validation can amplify retained evidence. Apply the same final cap to either capture format before transferring it to the HTTP process.
   bound(result);

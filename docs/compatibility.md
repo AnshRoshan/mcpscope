@@ -39,6 +39,12 @@ Here `tools` is an array of declaration objects with explicit names. It is not a
 
 Other client formats may use a similar JSON mapping, but no universal client compatibility is claimed. Configuration review limits are in the [README](../README.md#limits-and-trust-boundary).
 
+### Portable Copilot preflight
+
+Use the [offline client portability check](client-portability.md) before reusing sanitized editor JSON in portable Copilot. It reports count-only field mismatches, not migrated settings or proof of compatibility.
+
+For CI pipelines, see [count-only scan automation](cli-automation.md) for fixed JSON output and gate interpretation.
+
 ## Recorded capture compatibility
 
 The browser import supports generic JSON-RPC 2.0 objects, arrays and newline-delimited JSON (JSONL), a tools/list response, an object containing a tools array, or an array of tool definitions. Recorded messages may be wrapped as `message` or `payload` with a top-level `timestamp` string. A tools-only surface does not contain call timings. Explicitly observed empty catalogs are valid surface evidence in current source, distinct from traffic without a catalog; paginated empty evidence remains incomplete. Inputs are bounded to 1 MiB and 1,000 messages (or JSONL lines).

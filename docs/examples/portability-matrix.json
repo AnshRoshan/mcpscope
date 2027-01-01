@@ -1,0 +1,490 @@
+{
+  "target": "copilot-portable-json-common-fields",
+  "cases": [
+    {
+      "name": "portable-stdio-common",
+      "config": {
+        "mcpServers": {
+          "fictional": {
+            "type": "stdio",
+            "command": "fictional-program",
+            "env": {
+              "FEATURE": "enabled",
+              "TOKEN": "${FICTIONAL_TOKEN}"
+            },
+            "args": [
+              "${NAME:-fictional-default}",
+              "${input:-fictional}",
+              "${env:-fictional}"
+            ],
+            "tools": [
+              "*"
+            ]
+          }
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "portable-http-common",
+      "config": {
+        "mcpServers": {
+          "fictional": {
+            "type": "http",
+            "url": "https://example.invalid/mcp",
+            "headers": {
+              "Authorization": "Bearer ${FICTIONAL_TOKEN}",
+              "Accept": "application/json"
+            },
+            "oauthClientId": "fictional-client",
+            "tools": [
+              "read_note",
+              "search_note"
+            ]
+          }
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "portable-sse-common",
+      "config": {
+        "mcpServers": {
+          "fictional": {
+            "type": "sse",
+            "url": "https://example.invalid/events"
+          }
+        }
+      },
+      "expected": []
+    },
+    {
+      "name": "editor-input-and-sandbox-presence",
+      "config": {
+        "inputs": [
+          {
+            "id": "FICTIONAL_PROMPT",
+            "type": "promptString",
+            "password": true
+          },
+          {
+            "id": "FICTIONAL_PICK",
+            "type": "pickString",
+            "options": [
+              "fictional"
+            ]
+          },
+          {
+            "id": "FICTIONAL_COMMAND",
+            "type": "command",
+            "command": "fictional.DoNotRun"
+          }
+        ],
+        "sandbox": {
+          "filesystem": {
+            "denyRead": [
+              "fictional-path"
+            ]
+          }
+        },
+        "servers": {
+          "fictional": {
+            "type": "stdio",
+            "command": "fictional-program",
+            "args": [
+              "${input:FICTIONAL_PROMPT}",
+              "${input:FICTIONAL_COMMAND}"
+            ],
+            "env": {
+              "DEMO": "${env:FICTIONAL_VAR}"
+            },
+            "envFile": "fictional.env",
+            "dev": {
+              "watch": "fictional/**"
+            },
+            "sandboxEnabled": true
+          }
+        }
+      },
+      "expected": [
+        "rootMapping",
+        "rootInputs",
+        "rootSandbox",
+        "environmentFile",
+        "inputExpression",
+        "editorEnvironment",
+        "development",
+        "serverSandbox"
+      ]
+    },
+    {
+      "name": "editor-input-field-shape-not-evaluated",
+      "config": {
+        "mcpServers": {
+          "fictional": {
+            "type": "stdio",
+            "command": "fictional-program"
+          }
+        },
+        "inputs": {
+          "fictional": "not-an-array"
+        }
+      },
+      "expected": [
+        "rootInputs"
+      ]
+    },
+    {
+      "name": "editor-context-token",
+      "config": {
+        "mcpServers": {
+          "fictional": {
+            "type": "stdio",
+            "command": "fictional-program",
+            "args": [
+              "${fileBasename}",
+              "${selectedText}",
+              "${cwd}",
+              "${workspaceFolder:FICTIONAL_SCOPE}"
+            ]
+          }
+        }
+      },
+      "expected": [
+        "workspaceExpression"
+      ]
+    },
+    {
+      "name": "explicit-cwd-context",
+      "config": {
+        "mcpServers": {
+          "fictional": {
+            "type": "stdio",
+            "command": "fictional-program",
+            "cwd": "${workspaceFolder:FICTIONAL_SCOPE}"
+          }
+        }
+      },
+      "expected": [
+        "workspaceExpression",
+        "bindingLocation",
+        "workingDirectory"
+      ]
+    },
+    {
+      "name": "unknown-empty-and-nested-bindings",
+      "config": {
+        "mcpServers": {
+          "fictional": {
+            "type": "stdio",
+            "command": "fictional-program",
+            "args": [
+              "${env:}",
+              "${input:}",
+              "${workspaceFolder:}",
+              "${X:-${Y}}"
+            ]
+          }
+        }
+      },
+      "expected": [
+        "unexaminedBindings"
+      ]
+    },
+    {
+      "name": "bare-dollar-may-be-literal",
+      "config": {
+        "mcpServers": {
+          "fictional": {
+            "type": "stdio",
+            "command": "fictional-program",
+            "args": [
+              "$FICTIONAL_NAME"
+            ]
+          }
+        }
+      },
+      "expected": [
+        "bareBinding"
+      ]
+    },
+    {
+      "name": "dynamic-http-url-and-client-id",
+      "config": {
+        "mcpServers": {
+          "fictional": {
+            "type": "http",
+            "url": "${FICTIONAL_ENDPOINT}",
+            "oauthClientId": "${FICTIONAL_CLIENT}"
+          }
+        }
+      },
+      "expected": [
+        "bindingLocation"
+      ]
+    },
+    {
+      "name": "invalid-literal-endpoints",
+      "config": {
+        "mcpServers": {
+          "a": {
+            "type": "http",
+            "url": "file:///fictional-path"
+          },
+          "b": {
+            "type": "http",
+            "url": "https:example.invalid"
+          },
+          "c": {
+            "type": "http",
+            "url": "not-a-url"
+          },
+          "d": {
+            "type": "http",
+            "url": "ws://example.invalid"
+          },
+          "e": {
+            "type": "http",
+            "url": "https:///example.invalid"
+          },
+          "f": {
+            "type": "http",
+            "url": "https://example.invalid\\fictional"
+          }
+        }
+      },
+      "expected": [
+        "endpointShape"
+      ],
+      "expectedServerCounts": {
+        "endpointShape": 6
+      }
+    },
+    {
+      "name": "editor-unix-pipe",
+      "config": {
+        "mcpServers": {
+          "a": {
+            "type": "http",
+            "url": "unix:///fictional/path.sock"
+          },
+          "b": {
+            "type": "http",
+            "url": "pipe:///pipe/fictional"
+          }
+        }
+      },
+      "expected": [
+        "localSocket"
+      ],
+      "expectedServerCounts": {
+        "localSocket": 2
+      }
+    },
+    {
+      "name": "missing-and-unknown-discriminators",
+      "config": {
+        "mcpServers": {
+          "a": {
+            "command": "fictional"
+          },
+          "b": {
+            "type": "local",
+            "command": "fictional"
+          },
+          "c": {
+            "type": null
+          }
+        }
+      },
+      "expected": [
+        "missingTransport",
+        "otherTransport"
+      ],
+      "expectedServerCounts": {
+        "missingTransport": 1,
+        "otherTransport": 2
+      }
+    },
+    {
+      "name": "transport-crossed-fields",
+      "config": {
+        "mcpServers": {
+          "fictional": {
+            "type": "http",
+            "url": "https://example.invalid/mcp",
+            "command": "fictional",
+            "env": {
+              "KEY": "value"
+            }
+          }
+        }
+      },
+      "expected": [
+        "transportShape"
+      ]
+    },
+    {
+      "name": "flat-oauth-invalid-and-on-stdio",
+      "config": {
+        "mcpServers": {
+          "a": {
+            "type": "http",
+            "url": "https://example.invalid/mcp",
+            "oauthClientId": 3
+          },
+          "b": {
+            "type": "stdio",
+            "command": "fictional-program",
+            "oauthClientId": "fictional-client"
+          },
+          "c": {
+            "type": "http",
+            "url": "https://example.invalid/mcp",
+            "oauth": {
+              "clientId": "fictional"
+            }
+          }
+        }
+      },
+      "expected": [
+        "oauthShape"
+      ],
+      "expectedServerCounts": {
+        "oauthShape": 3
+      }
+    },
+    {
+      "name": "malformed-env-and-args",
+      "config": {
+        "mcpServers": {
+          "fictional": {
+            "type": "stdio",
+            "command": "fictional-program",
+            "env": {
+              "DEMO": null
+            },
+            "args": [
+              true
+            ]
+          }
+        }
+      },
+      "expected": [
+        "environmentValue",
+        "serverArguments"
+      ]
+    },
+    {
+      "name": "malformed-http-headers",
+      "config": {
+        "mcpServers": {
+          "a": {
+            "type": "http",
+            "url": "https://example.invalid/mcp",
+            "headers": {
+              "bad header": "fictional"
+            }
+          },
+          "b": {
+            "type": "http",
+            "url": "https://example.invalid/mcp",
+            "headers": {
+              "Authorization": "fictional",
+              "authorization": "duplicate"
+            }
+          },
+          "c": {
+            "type": "http",
+            "url": "https://example.invalid/mcp",
+            "headers": {
+              "Authorization": "fictional\r\nbad"
+            }
+          },
+          "d": {
+            "type": "http",
+            "url": "https://example.invalid/mcp",
+            "headers": {
+              "Authorization": {
+                "secret": "fictional"
+              }
+            }
+          }
+        }
+      },
+      "expected": [
+        "headerShape"
+      ],
+      "expectedServerCounts": {
+        "headerShape": 4
+      }
+    },
+    {
+      "name": "ambiguous-tool-selectors",
+      "config": {
+        "mcpServers": {
+          "a": {
+            "type": "stdio",
+            "command": "fictional-program",
+            "tools": []
+          },
+          "b": {
+            "type": "stdio",
+            "command": "fictional-program",
+            "tools": [
+              "*",
+              "read_note"
+            ]
+          },
+          "c": {
+            "type": "stdio",
+            "command": "fictional-program",
+            "tools": [
+              " read_note"
+            ]
+          },
+          "d": {
+            "type": "stdio",
+            "command": "fictional-program",
+            "tools": [
+              "read_note",
+              "read_note"
+            ]
+          },
+          "e": {
+            "type": "stdio",
+            "command": "fictional-program",
+            "tools": [
+              {
+                "name": "read_note"
+              }
+            ]
+          }
+        }
+      },
+      "expected": [
+        "toolsShape"
+      ],
+      "expectedServerCounts": {
+        "toolsShape": 5
+      }
+    },
+    {
+      "name": "unknown-root-and-server-fields",
+      "config": {
+        "mcpServers": {
+          "fictional": {
+            "type": "stdio",
+            "command": "fictional-program",
+            "fictionalUnknown": "fictional-private"
+          }
+        },
+        "fictionalRoot": 42
+      },
+      "expected": [
+        "extraRoot",
+        "serverFields"
+      ]
+    }
+  ]
+}

@@ -72,6 +72,12 @@ jobs:
       - name: Standalone Node-only package verification
         run: node --test tests/standalone.test.mjs
 
+      - name: Verify offline capture summary in Node-only package
+        run: node --test tests/capture-review-cli.test.mjs
+
+      - name: Verify saved surfaces and auth hints in Node-only package
+        run: node --test tests/portable-saved-surface.test.mjs
+
       # Browser test must pass against real Chromium. Do not silently skip
       # or download a browser through the test; use the runner's installed Chrome.
       - name: Verify runner's Chrome
@@ -141,6 +147,21 @@ jobs:
         run: node --test tests/saved-surface-fixture.browser.test.mjs
       - name: Verify saved surface responsive layout and keyboard
         run: node --test tests/saved-surface-layout.browser.test.mjs
+
+      - name: Count-only printable capture handoff
+        run: node --test tests/capture-handoff.browser.test.mjs
+
+      - name: Browser-only client configuration portability preflight
+        run: node --test tests/client-portability.browser.test.mjs
+
+      - name: Local traffic investigation workflow
+        run: node --test tests/traffic-investigator.browser.test.mjs
+
+      - name: Recorded-call schema evidence user workflow
+        run: node --test tests/schema-evidence-panel.browser.test.mjs
+
+      - name: Fictional inventory incident walkthrough
+        run: node --test tests/inventory-investigation.browser.test.mjs
 
       - name: Verify tracked files are unchanged
         run: git diff --exit-code

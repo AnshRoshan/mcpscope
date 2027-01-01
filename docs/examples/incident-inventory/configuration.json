@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "fictional_inventory": {
+      "tools": [
+        {"name": "read_inventory_file", "scope": "fictional inventory file"},
+        {"name": "update_inventory", "scope": "*"}
+      ]
+    }
+  }
+}

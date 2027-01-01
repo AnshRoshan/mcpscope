@@ -1,0 +1,31 @@
+{
+  "inputs": [
+    {
+      "id": "fictional-tag",
+      "type": "promptString",
+      "description": "Fictional demo value"
+    }
+  ],
+  "servers": {
+    "localDemo": {
+      "type": "stdio",
+      "command": "fictional-program",
+      "args": [
+        "${workspaceFolder}/demo",
+        "${input:fictional-tag}"
+      ],
+      "envFile": "${workspaceFolder}/example.env",
+      "env": {
+        "DEMO_MODE": "${env:DEMO_MODE}"
+      },
+      "sandboxEnabled": true
+    },
+    "remoteDemo": {
+      "type": "http",
+      "url": "https://example.invalid/mcp",
+      "oauth": {
+        "clientId": "fictional-client"
+      }
+    }
+  }
+}
