@@ -4,7 +4,9 @@ import {redactText} from './redaction.mjs';
 export type Tool = { name?: string; description?: string; inputSchema?: unknown; outputSchema?: unknown; annotations?: unknown; [key:string]:unknown };
 export type Frame = { ordinal:number; rpcId:string; method:string; toolName:string; status:string; durationMs:number|null; request:unknown; response:unknown; timestamp:string };
 export type Violation = { tool:string; path:string; rule:string; message:string };
-const ajv = new Ajv2020({allErrors:true,strict:false});
+// A capture is not a trusted schema registry. Scope compilation to this review
+// and do not register individual tool schemas as external reference targets.
+function reviewValidator(){return new Ajv2020({allErrors:true,strict:false,addUsedSchema:false});}
 const secretKey = /^(authorization|proxy[_-]?authorization|cookie|set-cookie|x-api-key|api[_-]?key|(?:access|refresh|session)[_-]?token|token|password|client[_-]?secret|secret|private[_-]?key|(?:aws[_-]?)?secret[_-]?access[_-]?key|database[_-]?url|connection[_-]?string)$/i;
 const headerKey = /^(?:(?:request|response)[_-]?)?headers$/i;
 export function redact(value:unknown, key = ''):unknown {
@@ -96,6 +98,7 @@ export function parseCapture(text:string): {frames:Frame[]; tools:Tool[]; anomal
   return redact({frames,tools,anomalies}) as {frames:Frame[];tools:Tool[];anomalies:string[]};
 }
 export function inspectTools(tools:Tool[]): {violations:Violation[]; findings:{tool:string;severity:string;rule:string;reason:string}[]} {
+  const ajv=reviewValidator();
   const names=new Map<string,number>();for(const tool of tools)if(typeof tool.name==='string'&&tool.name.trim())names.set(tool.name,(names.get(tool.name)||0)+1);
   const violations:Violation[]=[]; const findings:{tool:string;severity:string;rule:string;reason:string}[]=[];
   for(const [i,tool] of tools.entries()){
@@ -115,13 +118,20 @@ export function inspectTools(tools:Tool[]): {violations:Violation[]; findings:{t
 }
 export type ResultIssue={ordinal:number;tool:string;path:string;message:string};
 export function inspectResults(frames:Frame[],tools:Tool[]):ResultIssue[]{
+ const ajv=reviewValidator();
  const issues:ResultIssue[]=[];const byName=new Map<string,Tool[]>();for(const t of tools)if(typeof t.name==='string'){const group=byName.get(t.name)||[];group.push(t);byName.set(t.name,group);}
  for(const frame of frames){if(frame.method!=='tools/call'||!frame.toolName||frame.status!=='ok')continue;
-  const matching=byName.get(frame.toolName)||[];if(matching.length>1){issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:'/result',message:'Output validation skipped: multiple observed definitions share this tool name.'});continue;}const schema=matching[0]?.outputSchema;if(!schema)continue;
+  const matching=byName.get(frame.toolName)||[];if(matching.length>1){issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:'/result',message:'Output validation skipped: multiple observed definitions share this tool name.'});continue;}const schema=matching[0]?.outputSchema;if(schema===undefined)continue;
   const result=record(record(frame.response).result);
   if(result.isError===true)continue;
-  if(result.structuredContent===undefined){issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:'/result/structuredContent',message:'Declared outputSchema requires structuredContent.'});continue;}
-  try{const validate=ajv.compile(schema as object);if(!validate(result.structuredContent))for(const error of validate.errors||[])issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:`/result/structuredContent${error.instancePath}${error.params && 'missingProperty' in error.params ? '/' + error.params.missingProperty : ''}`,message:error.message||'Output does not match schema.'});}catch{/* invalid definition is reported separately by inspectTools */}
+  try{
+   const validate=ajv.compile(schema as object|boolean);
+   if(result.structuredContent===undefined){issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:'/result/structuredContent',message:'Declared outputSchema requires structuredContent.'});continue;}
+   if(!validate(result.structuredContent))for(const error of validate.errors||[])issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:`/result/structuredContent${error.instancePath}${error.params && 'missingProperty' in error.params ? '/' + error.params.missingProperty : ''}`,message:error.message||'Output does not match schema.'});
+  }catch{
+   // A missing/uncompilable schema is not evidence that a successful RPC result conforms.
+   issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:'/result/structuredContent',message:'Output validation skipped: schema could not be compiled or evaluated independently.'});
+  }
  }
  return issues;
 }
