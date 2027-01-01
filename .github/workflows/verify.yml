@@ -83,5 +83,8 @@ jobs:
       - name: Chromium keyboard accessibility
         run: node --test tests/modal-accessibility.test.mjs
 
+      - name: Configuration review accessibility
+        run: node --test tests/config-accessibility.test.mjs
+
       - name: Verify tracked files are unchanged
         run: git diff --exit-code
