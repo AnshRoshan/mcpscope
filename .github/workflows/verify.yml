@@ -104,5 +104,8 @@ jobs:
       - name: Mobile navigation focus
         run: node --test tests/mobile-nav-focus.test.mjs
 
+      - name: Portable client filter evidence
+        run: node --test tests/portable-tool-selection.browser.test.mjs
+
       - name: Verify tracked files are unchanged
         run: git diff --exit-code
