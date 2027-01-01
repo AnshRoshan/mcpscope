@@ -112,4 +112,3 @@ test('configuration review announces pending, error and success states; never st
   await new Promise(resolve=>server.close(resolve));
  }
 });
-

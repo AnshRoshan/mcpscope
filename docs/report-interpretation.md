@@ -11,7 +11,7 @@ Review the JSON report in this order:
 | `schemaVersion`, `rulesVersion` | Compare artifacts using matching versions. |
 | `coverage.analyzed`, `coverage.notAnalyzed` | Read both. The scanner has not inspected server implementations, live permissions, actual runtime tools or model behavior. |
 | `coverage.inferredServers` | Number of server declarations without a nonempty tools array; the scanner inserts an inferred unknown capability, not evidence of a specific tool. |
-| `coverage.truncated` | The finding limit was reached. Results and drift are incomplete; false means only that this cap was not reached, not that runtime coverage is complete. |
+| `coverage.truncated` | At least one distinct finding was omitted by the cap (older previews conservatively flag reaching the cap). Results and drift are incomplete. False means no omitted distinct finding was detected, not that runtime coverage is complete. |
 | `triples[].origin`, `scope` | Declared/inferred surface, not proven grants. Actions are inferred from names, and an omitted tool scope becomes `*`. |
 | `credentialRefs[].name`, `lifetime` | Names of declared environment references; lifetime is unknown. No claim about valid or used credentials. |
 | `findings[].ruleId`, `severity`, `fingerprint`, `steps` | Review the heuristic and implicated declaration IDs. A matched rule is a reason to investigate, not evidence an exploit happened. |
@@ -70,7 +70,7 @@ Do not divide matched responses by calls and label it a success rate: errors are
 
 ### Read before sharing an export
 
-- `capture.frameCount` is the original parsed frame count; `frames.length` counts the retained frames in this export. `partial: true` means fewer frames remain; metrics use retained frames, not the missing ones. Filtering the Traffic table is not an export filter.
+- `capture.frameCount` is the original parsed frame count; `frames.length` counts the retained frames in this export. `partial: true` means fewer frames remain; metrics use retained frames, not the missing ones. Filtering the Traffic table is not an export filter. The separate surfaceCoverage marker records observed pagination; when pagination or unknown surface coverage is present, absent tool names are unconfirmed rather than proven removals or additions. The marker never certifies the completeness of a recording.
 - `meanIn` averages byte lengths of retained request JSON across tool-call rows; `meanOut` averages matched retained response JSON only (null if none). Neither measures actual network bytes, token usage or cost.
 - `inspection.violations` concerns retained tool definitions, and `inspection.findings` concerns static name/description indicators. `resultIssues` concerns recorded structured output; missing or invalid schemas and duplicate definitions can make validation unavailable or inconclusive. Checks see masked data.
 - Review the entire download, including fields outside the current table/filter. Automatic masking is incomplete, and these reports do not establish actual authorization.

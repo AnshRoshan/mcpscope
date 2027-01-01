@@ -6,18 +6,18 @@
   "scripts": {
     "build": "bun build src/main.tsx --target browser --outdir dist --minify",
     "start": "node server.mjs",
-    "test": "bun test tests/analysis.test.ts tests/scanner.test.mjs tests/surface.test.ts tests/metrics.test.ts tests/analysis-schema-isolation.test.ts tests/metrics-request-boundaries.test.ts",
+    "test": "bun test tests/analysis.test.ts tests/scanner.test.mjs tests/surface.test.ts tests/metrics.test.ts tests/analysis-schema-isolation.test.ts tests/metrics-request-boundaries.test.ts tests/surface-structure.test.ts tests/analysis-surface-coverage.test.ts",
     "typecheck": "tsc --noEmit",
-    "test:browser": "bun run build:standalone && node --test tests/browser.test.mjs && node --test tests/modal-accessibility.test.mjs && node --test tests/config-accessibility.test.mjs",
+    "test:browser": "bun run build:standalone && node --test tests/browser.test.mjs && node --test tests/modal-accessibility.test.mjs && node --test tests/config-accessibility.test.mjs && node --test tests/sidebar-contrast.test.mjs && node --test tests/html-report-accessibility.test.mjs && node --test tests/surface-coverage.browser.test.mjs",
     "test:http": "node --test tests/server.test.mjs tests/server-boundary.test.mjs tests/server-get-framing.test.mjs",
-    "verify": "bun run test && bun run typecheck && bun run build:standalone && bun run test:http && bun run test:cli && node --test tests/standalone.test.mjs && node --test tests/browser.test.mjs && node --test tests/modal-accessibility.test.mjs && node --test tests/config-accessibility.test.mjs",
+    "verify": "bun run test && bun run typecheck && bun run build:standalone && bun run test:http && bun run test:cli && node --test tests/standalone.test.mjs && node --test tests/browser.test.mjs && node --test tests/modal-accessibility.test.mjs && node --test tests/config-accessibility.test.mjs && node --test tests/sidebar-contrast.test.mjs && node --test tests/html-report-accessibility.test.mjs && node --test tests/surface-coverage.browser.test.mjs",
     "build:standalone": "bun run build && bun build review-worker.mjs --target node --outfile dist/review-worker.mjs",
     "package:local": "bun run build:standalone && node scripts/package-standalone.mjs",
     "test:standalone": "bun run build:standalone && node --test tests/standalone.test.mjs",
-    "test:cli": "node --test tests/cli.test.mjs tests/config-scanner.test.mjs"
+    "test:cli": "node --test tests/cli.test.mjs tests/config-scanner.test.mjs tests/cli-artifact.test.mjs tests/redaction-uri-boundaries.test.mjs tests/cli-output.test.mjs tests/scanner-budgets.test.mjs"
   },
   "dependencies": {
-    "ajv": "8.17.1",
+    "ajv": "8.18.0",
     "lucide-react": "0.468.0",
     "react": "19.2.6",
     "react-dom": "19.2.6"

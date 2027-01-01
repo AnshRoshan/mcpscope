@@ -86,5 +86,14 @@ jobs:
       - name: Configuration review accessibility
         run: node --test tests/config-accessibility.test.mjs
 
+      - name: Sidebar text contrast
+        run: node --test tests/sidebar-contrast.test.mjs
+
+      - name: Static report accessibility
+        run: node --test tests/html-report-accessibility.test.mjs
+
+      - name: Paginated surface and export coverage
+        run: node --test tests/surface-coverage.browser.test.mjs
+
       - name: Verify tracked files are unchanged
         run: git diff --exit-code
