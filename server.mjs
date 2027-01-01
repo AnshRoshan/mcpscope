@@ -84,6 +84,8 @@ export async function start(port=defaultPort,{bodyTimeoutMs=BODY_TIMEOUT_MS,work
  const server=createServer({requestTimeout:BODY_TIMEOUT_MS,headersTimeout:5000,connectionsCheckingInterval:1000},async(req,res)=>{
   const authority=host+':'+server.address().port;
   if(singleHeader(req,'host')!==authority)return json(res,403,{error:'Only the local loopback address is allowed.'},true);
+  // Read-only routes do not consume bodies. Reject their framing before serving assets or keeping the socket alive.
+  if(req.method==='GET'&&(req.headersDistinct['transfer-encoding']?.length||Number(req.headers['content-length'])>0))return json(res,400,{error:'GET requests must not include a body.'},true);
   const url=req.url;
   if(req.method==='GET'&&assets.has(url)){
    try{
