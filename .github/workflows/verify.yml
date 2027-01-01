@@ -131,5 +131,8 @@ jobs:
       - name: HTTP configuration hints interface
         run: node --test tests/http-auth-hints.browser.test.mjs
 
+      - name: HTTP configuration hints actual worker round-trip
+        run: node --test tests/http-auth-hints-e2e.browser.test.mjs
+
       - name: Verify tracked files are unchanged
         run: git diff --exit-code
