@@ -21,7 +21,7 @@ A local-first workbench for reviewing Model Context Protocol (MCP) configuration
 
 1. Install [Node.js 24 or newer](https://nodejs.org/) if needed.
 2. Extract the named portable ZIP into a new folder. The automatically generated GitHub “Source code” ZIP is not the runnable package.
-3. Optionally run node verify-package.mjs in the fresh extracted folder to verify file integrity (not authenticity).
+3. Optionally run `node verify-package.mjs` in the fresh extracted folder to verify file integrity (not authenticity).
 4. Open a terminal in the extracted folder containing `server.mjs` and run:
 
    ```sh
@@ -30,7 +30,7 @@ A local-first workbench for reviewing Model Context Protocol (MCP) configuration
 
 5. Open **http://127.0.0.1:4317** and load the fictional configuration example. Stop the server with Ctrl+C.
 
-No Bun, npm install, database, API keys or accounts are required for the portable preview. The v0.1.0-preview.2 source passed the full verification gate on Windows, Ubuntu and macOS; the exact published ZIP was independently smoke-tested on Windows. The [release page](https://github.com/AnshRoshan/mcpscope/releases/tag/v0.1.0-preview.2) includes the asset SHA-256 for integrity verification.
+No Bun, npm install, database, API keys or accounts are required for the portable preview. The v0.1.0-preview.2 source passed the full verification gate on Windows, Ubuntu and macOS; the exact published ZIP was independently smoke-tested on Windows and Linux x86-64. The [release page](https://github.com/AnshRoshan/mcpscope/releases/tag/v0.1.0-preview.2) includes the asset SHA-256 for integrity verification.
 
 ## Quick start (build from source)
 
@@ -89,7 +89,7 @@ bun install --frozen-lockfile --ignore-scripts
 bun run verify
 ```
 
-The full gate runs unit tests, TypeScript, both production bundles, actual local HTTP boundary and worker checks, offline CLI checks, isolated Node-only package verification and real Chromium acceptance. Set `CHROME_PATH` to an already-installed Chromium-family browser if necessary; the tests do not download a browser, use real data, or contact configured MCP servers. Windows local acceptance includes desktop and compact mobile viewports, sample workflows, export equality and clearing, stale file reads, request limits, schema checks, and absence of outbound page requests. The v0.1.0-preview.2 full gate passed on hosted Windows, Ubuntu and macOS. The exact published ZIP was independently smoke-tested on Windows.
+The full gate runs unit tests, TypeScript, both production bundles, actual local HTTP boundary and worker checks, offline CLI checks, isolated Node-only package verification and real Chromium acceptance. Set `CHROME_PATH` to an already-installed Chromium-family browser if necessary; the tests do not download a browser, use real data, or contact configured MCP servers. Windows local acceptance includes desktop and compact mobile viewports, sample workflows, export equality and clearing, stale file reads, request limits, schema checks, and absence of outbound page requests. The v0.1.0-preview.2 full gate passed on hosted Windows, Ubuntu and macOS. The exact published ZIP was independently smoke-tested on Windows and Linux x86-64.
 
 For contributor guidance, see [Contributing](docs/CONTRIBUTING.md).
 

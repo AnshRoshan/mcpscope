@@ -6,7 +6,7 @@
   "scripts": {
     "build": "bun build src/main.tsx --target browser --outdir dist --minify",
     "start": "node server.mjs",
-    "test": "bun test tests/analysis.test.ts tests/scanner.test.mjs tests/surface.test.ts tests/metrics.test.ts tests/analysis-schema-isolation.test.ts tests/metrics-request-boundaries.test.ts tests/surface-structure.test.ts tests/analysis-surface-coverage.test.ts tests/analysis-repeated-catalog.test.ts",
+    "test": "bun test tests/analysis.test.ts tests/scanner.test.mjs tests/surface.test.ts tests/metrics.test.ts tests/analysis-schema-isolation.test.ts tests/metrics-request-boundaries.test.ts tests/surface-structure.test.ts tests/analysis-surface-coverage.test.ts tests/analysis-repeated-catalog.test.ts tests/downloadable-examples.test.mjs",
     "typecheck": "tsc --noEmit",
     "test:browser": "bun run build:standalone && node --test tests/browser.test.mjs && node --test tests/modal-accessibility.test.mjs && node --test tests/config-accessibility.test.mjs && node --test tests/sidebar-contrast.test.mjs && node --test tests/html-report-accessibility.test.mjs && node --test tests/surface-coverage.browser.test.mjs && node --test tests/clipboard-fallback.test.mjs",
     "test:http": "node --test tests/server.test.mjs tests/server-boundary.test.mjs tests/server-get-framing.test.mjs",
