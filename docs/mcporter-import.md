@@ -28,8 +28,12 @@ The lifecycle markers (`$transport/start` and `$transport/close`) are diagnostic
 
 A matched tools/list result can supply an observed surface in its scope. The reverse ping scope has no observed catalog (surface coverage unknown), no tool-call metrics, and is excluded from configured-server name comparison. Neither an absent catalog nor an omitted page proves tool removal or a complete tool list. Compare snapshots only with compatible recorded-provenance scopes and known coverage; do not conflate same-name tools across servers or assume opaque server aliases identify the same server across imports.
 
+## Supported recorded subset
+
+Explicit mode requires well-formed recorded metadata including a usable ISO timestamp and string or safe-integer JSON-RPC IDs. Null or otherwise uncorrelatable strict-mode IDs, malformed/mixed metadata, and lifecycle-only input are currently rejected rather than guessed. Imports must fit 1 MiB, 1,000 records, ten scopes and the bounded aggregate workspace. Earlier releases do not have this explicit mode.
+
 ## Privacy and limitations
 
 Real recordings may include private arguments, tool results, metadata, labels or credentials. Keep originals separate, sanitize before importing and review all exported fields. Masking is incomplete and a successful import is not proof that the file is safe to share. Use the explicit mode only when the recorded format is known; an opaque alias is not verified identity, and reconstructed correlation is not evidence of permission enforcement, actual dispatch or replay safety.
 
-The generic preview.2 parser does not use MCPorter recording metadata to establish timings or scopes. The fixture passed the real loopback /api/capture worker, Chromium file import, per-scope redacted export preview and download, and reverse-direction configuration-comparison exclusion, without outbound page requests. Each download matched its own preview.
+The generic import path does not use MCPorter recording metadata to establish timings or scopes. The fixture passed the real loopback /api/capture worker, Chromium file import, per-scope redacted export preview and download, and reverse-direction configuration-comparison exclusion, without outbound page requests. Each download matched its own preview.
