@@ -81,7 +81,7 @@ export function projectSavedSurface(value:unknown):SavedSurface{
  bound(value);
  if(!object(value)||value.format!=='mcpscope/capture-1'||!object(value.capture))return invalid();
  const c=value.capture;
- if(!text(c.name,80)||!c.name.trim()||!timestamp(c.createdAt)||!integer(c.frameCount,1000)||c.surfaceObserved!==true||
+ if(!text(c.name,160)||!c.name.trim()||!timestamp(c.createdAt)||!integer(c.frameCount,1000)||c.surfaceObserved!==true||
     (c.surfaceCoverage!=='observed'&&c.surfaceCoverage!=='pagination-observed'&&c.surfaceCoverage!=='unknown')||!boundedArray(c.tools,1000)||
     !boundedArray(value.frames,1000)||value.frames.length>c.frameCount||typeof value.partial!=='boolean'||
     (value.frameCoverage!=='all-retained'&&value.frameCoverage!=='partial-retained'))return invalid();
@@ -90,7 +90,7 @@ export function projectSavedSurface(value:unknown):SavedSurface{
  validateFrames(value.frames,c.frameCount);
  const surface=c.tools.map(projectTool);
  const provenance=has(c,'provenance')?projectProvenance(c.provenance):undefined;
- const projected:SavedSurface={kind:'saved-capture-surface',origin:'supplied-artifact',name:String(redact(c.name)),createdAt:c.createdAt,
+ const projected:SavedSurface={kind:'saved-capture-surface',origin:'supplied-artifact',name:String(redact(c.name)).slice(0,160),createdAt:c.createdAt,
   surface,surfaceObserved:true,surfaceCoverage:c.surfaceCoverage,frameCoverage:value.frameCoverage,frameCount:c.frameCount,retainedFrameCount:value.frames.length,
   ...(provenance?{provenance}:{})};
  bound(projected);

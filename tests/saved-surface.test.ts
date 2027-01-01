@@ -52,3 +52,9 @@ test('bounds cover ignored fields as well as retained surface: counts, children,
  const mutations=[(a:any)=>a.capture.tools=Array(1001).fill({name:'fixture'}),(a:any)=>a.frames=Array(1001).fill({ordinal:0}),(a:any)=>a.extra=Array(2001).fill(0),(a:any)=>a.extra=Array.from({length:60},()=>Array(1000).fill(0)),(a:any)=>{let deep:unknown={};for(let i=0;i<35;i++)deep={deep};a.extra=deep;},(a:any)=>a.extra='PRIVATE_LARGE_FIELD_'+ 'x'.repeat(1_048_576),(a:any)=>a.extra=Infinity];
  for(const mutate of mutations){const art=exportFixture();mutate(art);rejected(art);}
 });
+
+test('saved capture names are bounded after re-masking and never retain short raw credential-like URI labels',()=>{
+ const art=exportFixture();art.capture.name='x://a@b '.repeat(20);assert.equal(art.capture.name.length,160);
+ const out=projectSavedSurface(art);assert.equal(out.name.length,160);assert.ok(!JSON.stringify(out).includes('x://a@b'));
+ art.capture.name+=' ';rejected(art);
+});

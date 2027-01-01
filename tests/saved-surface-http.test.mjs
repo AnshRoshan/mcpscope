@@ -50,3 +50,13 @@ test('saved-surface shares single review slot, body deadline, abort recovery and
  });
  await withServer({workerTimeoutMs:1},async({send})=>{assert.equal((await send(JSON.stringify(fixture()))).status,504);assert.equal((await send(JSON.stringify(fixture()))).status,504);});
 });
+
+test('a genuine redacted capture name can expand beyond the original input length and still round-trip',async()=>{
+ await withServer({},async({send})=>{
+  const label='x://a@b '.repeat(10);assert.equal(label.length,80);
+  const imported=await send(JSON.stringify({name:label,text:JSON.stringify({tools:[{name:'fixture',inputSchema:{type:'object'}}]})}),{},'/api/capture');assert.equal(imported.status,200);const capture=JSON.parse(imported.body);
+  assert.ok(capture.name.length>80&&capture.name.length<=160);assert.ok(!capture.name.includes('x://a@b'));
+  const exported={format:'mcpscope/capture-1',redaction:'automatic pattern matching; review before distribution',partial:false,frameCoverage:'all-retained',capture:{name:capture.name,createdAt:'2027-01-01T00:00:00.000Z',frameCount:capture.frames.length,tools:capture.tools,anomalies:capture.anomalies,surfaceObserved:capture.surfaceObserved,surfaceCoverage:capture.surfaceCoverage},frames:capture.frames,inspection:capture.inspection,resultIssues:capture.resultIssues};
+  const saved=await send(JSON.stringify(exported));assert.equal(saved.status,200);const projected=JSON.parse(saved.body);assert.equal(projected.name,capture.name);assert.equal(projected.origin,'supplied-artifact');assert.ok(!saved.body.includes('x://a@b'));assert.deepEqual(projected.surface,[{name:'fixture',inputSchema:{type:'object'}}]);
+ });
+});
