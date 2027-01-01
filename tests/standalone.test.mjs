@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,readFile,writeFile,stat,rm,realpath,rename,symlink,unlink} from 'node:fs/promises';
+import {mkdtemp,mkdir,copyFile,readFile,writeFile,stat,rm,realpath,rename,symlink,unlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join,relative,isAbsolute,basename} from 'node:path';
+import {join,relative,isAbsolute,basename,dirname,resolve} from 'node:path';
 import {createServer} from 'node:net';
 import {createHash} from 'node:crypto';
 import {spawn,spawnSync} from 'node:child_process';
@@ -90,12 +90,20 @@ test('portable integrity command detects corrupt, missing, extra and unsafe mani
   const extra=join(out,'extra.txt');await writeFile(extra,'fictional unexpected file');assert.match(verify().stderr,/Unexpected files/);await rm(extra);
   const manifest=join(out,'FILES.sha256.json'),bytes=await readFile(manifest),hashes=JSON.parse(bytes);
   assert.ok(Object.hasOwn(hashes,'verify-package.mjs'),'verifier must itself be listed in manifest');
+  assert.ok(Object.hasOwn(hashes,'PACKAGE-PROVENANCE.json'),'metadata must be listed in manifest');
+  const metaPath=join(out,'PACKAGE-PROVENANCE.json'),metaBytes=await readFile(metaPath);
+  const metadata=JSON.parse(metaBytes);
+  assert.deepEqual(metadata,{schema:'mcpscope.package-provenance/1',packageVersion:JSON.parse(await readFile('package.json','utf8')).version,buildKind:'local',sourceCommit:null,sourceGate:'not-asserted'});
+  await writeFile(metaPath,Buffer.concat([metaBytes,Buffer.from(' ')]));
+  assert.match(verify().stderr,/SHA-256 mismatch: PACKAGE-PROVENANCE.json/);await writeFile(metaPath,metaBytes);
+
   assert.ok(Object.hasOwn(hashes,'tools/artifact.mjs'),'shared artifact validator must be shipped and listed');
   await writeFile(manifest,JSON.stringify({...hashes,'../outside.txt':'0'.repeat(64)}));
   const traversal=verify();assert.equal(traversal.status,1);assert.match(traversal.stderr,/Invalid package manifest entry/);
   await writeFile(manifest,JSON.stringify({...hashes,'SERVER.MJS':'0'.repeat(64)}));assert.match(verify().stderr,/Invalid package manifest entry/);
   const omitted={...hashes};delete omitted['server.mjs'];await writeFile(manifest,JSON.stringify(omitted));assert.match(verify().stderr,/omits a required package file/);
   const omittedArtifact={...hashes};delete omittedArtifact['tools/artifact.mjs'];await writeFile(manifest,JSON.stringify(omittedArtifact));assert.match(verify().stderr,/omits a required package file/);
+  const omittedProvenance={...hashes};delete omittedProvenance['PACKAGE-PROVENANCE.json'];await writeFile(manifest,JSON.stringify(omittedProvenance));assert.match(verify().stderr,/omits a required package file/);
   await writeFile(manifest,bytes);assert.equal(verify().status,0);
   // A listed directory replaced by a junction/symlink is rejected even when it points to matching bytes.
   const dist=join(out,'dist'),saved=join(tmp,'saved-dist');await rename(dist,saved);
@@ -118,5 +126,78 @@ test('portable integrity command detects corrupt, missing, extra and unsafe mani
   assert.equal(html.status,0,html.stderr);assert.match(await readFile(rendered,'utf8'),/Passive MCP configuration review/);
  }finally{
   const target=await realpath(tmp),parent=await realpath(tmpdir()),rel=relative(parent,target);assert.ok(rel&&!rel.startsWith('..')&&!isAbsolute(rel)&&basename(target).startsWith('mcpscope-package-'));await rm(target,{recursive:true,force:true});
+ }
+});
+
+
+// Actual package script, built browser/worker assets and reviewed dependencies,
+// in a disposable minimal Git source checkout. A fixture commit exercises the
+// explicit hosted-build path without trusting the real checkout's dirty state,
+// publishing anything, or requiring actual GitHub Actions credentials.
+test('local packages claim no source verification; explicitly matching clean CI checkout records only fixed provenance',{timeout:60000},async()=>{
+ const tmp=await mkdtemp(join(tmpdir(),'mcpscope-package-')),source=join(tmp,'source'),cwd=resolve('.');
+ const marker='SYNTHETIC_PRIVATE_PROVENANCE',files=[
+  'package.json','LICENSE','scripts/package-standalone.mjs','scripts/verify-package.mjs','scripts/launch-portable.mjs','server.mjs','index.html',
+  'dist/main.js','dist/review-worker.mjs','dist/codex-config-worker.mjs','src/app/globals.css','src/lib/redaction.mjs',
+  'tools/blastmap.mjs','tools/capture-review.mjs','tools/surface-compare.mjs','tools/comparison-brief.mjs','tools/engine.mjs','tools/artifact.mjs',
+  'tools/client-portability.mjs','tools/codex-config-client.mjs',
+  ...['config.json','config-reduced.json','capture.json','editor-portability.json','mcporter.ndjson','legacy-batch.jsonl','codex-mcp.toml',
+   'incident-inventory/configuration.json','incident-inventory/recorded-incident.ndjson','saved-surfaces/observed.json','saved-surfaces/paged-empty.json'].map(path=>'docs/examples/'+path)
+ ];
+ try{
+  for(const file of files){const target=join(source,file);await mkdir(dirname(target),{recursive:true});await copyFile(join(cwd,file),target);}
+  await writeFile(join(source,'.gitignore'),'/dist/\n/node_modules/\n');
+  // Build artifacts and installed dependencies are supplied from the actual
+  // source build. Only source files enter the temporary fixture commit.
+  await symlink(join(cwd,'node_modules'),join(source,'node_modules'),process.platform==='win32'?'junction':'dir');
+  const env={PATH:process.env.PATH??'',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:process.platform==='win32'?'NUL':'/dev/null',
+    ...(process.env.SystemRoot?{SystemRoot:process.env.SystemRoot}:{})};
+  const git=args=>{const r=spawnSync('git',args,{cwd:source,env,encoding:'utf8',timeout:10000,windowsHide:true});assert.equal(r.error,undefined);assert.equal(r.status,0,r.stderr);return r.stdout.trim();};
+  git(['init','--quiet','--template=']);git(['-c','core.autocrlf=false','add','--','.']);
+  git(['-c','user.name=Fictional fixture','-c','user.email=fixture@example.invalid','-c','commit.gpgsign=false','commit','--quiet','-m','Fictional package checkout']);
+  const sha=git(['rev-parse','HEAD']);assert.match(sha,/^[a-f0-9]{40}$/);assert.equal(git(['status','--porcelain=v1']),'');
+  const version=JSON.parse(await readFile(join(source,'package.json'),'utf8')).version;
+  const ciEnv={...env,GITHUB_ACTIONS:'true',GITHUB_SHA:sha,GITHUB_REF:marker+'_REF',OTHER_UNRELATED_ENV:marker+'_VALUE'};
+  const pack=(out,args=[],extra={})=>spawnSync(process.execPath,['scripts/package-standalone.mjs','--out',out,...args],{
+   cwd:source,env:{...ciEnv,...extra},encoding:'utf8',timeout:20000,windowsHide:true});
+  const rejected=async(out,args,extra={})=>{
+   const r=pack(out,args,extra);assert.equal(r.error,undefined);assert.notEqual(r.status,0);
+   assert.doesNotMatch(r.stderr,new RegExp(marker));await assert.rejects(stat(out),{code:'ENOENT'});
+  };
+  // CI variables alone must not turn a local package into a verification claim.
+  const local=join(tmp,'ordinary');let made=pack(local);assert.equal(made.status,0,made.stderr);
+  const localExpected={schema:'mcpscope.package-provenance/1',packageVersion:version,buildKind:'local',sourceCommit:null,sourceGate:'not-asserted'};
+  assert.deepEqual(JSON.parse(await readFile(join(local,'PACKAGE-PROVENANCE.json'),'utf8')),localExpected);
+  assert.doesNotMatch(await readFile(join(local,'START-HERE.md'),'utf8'),new RegExp(sha+'|'+marker));
+  await rejected(join(tmp,'bad-sha'),['--ci-source-sha',marker]);
+  await rejected(join(tmp,'local-claim'),['--ci-source-sha',sha],{GITHUB_ACTIONS:'false'});
+  await rejected(join(tmp,'wrong-env'),['--ci-source-sha',sha],{GITHUB_SHA:'0'.repeat(40)});
+  await rejected(join(tmp,'wrong-head'),['--ci-source-sha','0'.repeat(40)],{GITHUB_SHA:'0'.repeat(40)});
+  const license=join(source,'LICENSE'),licenseBytes=await readFile(license);
+  await writeFile(license,Buffer.concat([licenseBytes,Buffer.from('\n'+marker)]));
+  await rejected(join(tmp,'dirty-source'),['--ci-source-sha',sha]);await writeFile(license,licenseBytes);
+  const untracked=join(source,'fictional-untracked.txt');await writeFile(untracked,marker);
+  await rejected(join(tmp,'untracked-source'),['--ci-source-sha',sha]);await unlink(untracked);
+  assert.equal(git(['status','--porcelain=v1']),'');
+  const hosted=join(tmp,'hosted');made=pack(hosted,['--ci-source-sha',sha]);assert.equal(made.status,0,made.stderr);
+  const expected={...localExpected,buildKind:'hosted-preview',sourceCommit:sha,sourceGate:'reported-passed'};
+  const metadata=await readFile(join(hosted,'PACKAGE-PROVENANCE.json'),'utf8');
+  assert.deepEqual(JSON.parse(metadata),expected);
+  const manifest=JSON.parse(await readFile(join(hosted,'FILES.sha256.json'),'utf8'));
+  assert.equal(manifest['PACKAGE-PROVENANCE.json'],createHash('sha256').update(metadata).digest('hex'));
+  const starter=await readFile(join(hosted,'START-HERE.md'),'utf8');
+  assert.ok(starter.includes(sha));assert.match(starter,/not a signature, attestation or proof of independent verification/);
+  assert.doesNotMatch(metadata+starter,new RegExp(marker));assert.ok(!metadata.includes(source));
+  const verify=spawnSync(process.execPath,[join(hosted,'verify-package.mjs')],{cwd:tmp,env,encoding:'utf8',timeout:20000});
+  assert.equal(verify.status,0,verify.stderr);assert.match(verify.stdout,/not a signature or proof of authenticity/);
+  const port=await unusedLoopbackPort(),checked=spawnSync(process.execPath,[join(hosted,'launch.mjs'),'--check','--port',String(port)],{cwd:tmp,env,encoding:'utf8',timeout:20000});
+  assert.equal(checked.status,0,checked.stderr);assert.ok(checked.stdout.includes(sha));assert.match(checked.stdout,/source gate reported passed \(not independently verified\)/);
+  assert.match(checked.stdout,/Readiness only/);assert.doesNotMatch(checked.stdout,new RegExp(marker));
+  const rebound=createServer();await new Promise((ok,fail)=>{rebound.once('error',fail);rebound.listen(port,'127.0.0.1',ok)});await new Promise(ok=>rebound.close(ok));
+ }finally{
+  // Unlink the scratch junction/symlink, never touch the user's dependencies.
+  try{await unlink(join(source,'node_modules'));}catch(error){if(error.code!=='ENOENT')throw error;}
+  const target=await realpath(tmp),parent=await realpath(tmpdir()),rel=relative(parent,target);
+  assert.ok(rel&&!rel.startsWith('..')&&!isAbsolute(rel)&&basename(target).startsWith('mcpscope-package-'));await rm(target,{recursive:true,force:true});
  }
 });

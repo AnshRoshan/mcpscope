@@ -1,7 +1,8 @@
 // Explicit foreground launch for an already extracted MCPscope portable folder.
 // This script is copied to launch.mjs at package creation. It never installs,
 // downloads, opens a browser, discovers client configs or changes system settings.
-import {lstat,realpath} from 'node:fs/promises';
+import {lstat,realpath,open} from 'node:fs/promises';
+import {constants} from 'node:fs';
 import {createServer as createProbe} from 'node:net';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {join} from 'node:path';
@@ -14,7 +15,7 @@ const help=`MCPscope portable launcher - Node.js 24+
 
 Launches the bundled workbench in the foreground on 127.0.0.1 only.
 Default port 4317; --port overrides PORT and the default. Open the printed URL yourself; Ctrl+C stops the workbench.
---check checks the local runtime, required package files and whether the requested loopback port can be bound momentarily. It does not start the workbench or prove the port will remain available.
+--check checks the local runtime, required package files, reported source provenance and whether the requested loopback port can be bound momentarily. It does not start the workbench or prove the port will remain available.
 For integrity of a fresh package, separately run node verify-package.mjs. Integrity is not authenticity.
 No installation, browser startup, background service or external connection.
 `;
@@ -35,7 +36,7 @@ function requireRuntime(){
  const major=Number(process.versions.node.split('.')[0]);
  if(!Number.isInteger(major)||major<24)fail('Node.js 24 or newer is required. Check node --version and use an already installed compatible Node executable.');
 }
-const required=['FILES.sha256.json','verify-package.mjs','server.mjs','review-worker.mjs','tools/codex-config-client.mjs','tools/codex-config-worker.mjs','index.html','dist/main.js','src/app/globals.css'];
+const required=['FILES.sha256.json','PACKAGE-PROVENANCE.json','verify-package.mjs','server.mjs','review-worker.mjs','tools/codex-config-client.mjs','tools/codex-config-worker.mjs','index.html','dist/main.js','src/app/globals.css'];
 async function packageRoot(){
  // Resolve the launcher directory, never search the current working directory.
  const root=await realpath(fileURLToPath(new URL('./',import.meta.url)));
@@ -53,6 +54,33 @@ async function packageRoot(){
   catch{fail('Package file missing, empty or linked: '+file+'. Extract the complete named portable ZIP into a fresh folder.');}
  }
  return root;
+}
+// The metadata is untrusted package data. Read a bounded regular file and
+// display only strict allowlisted enums, version and commit; never raw text.
+async function provenanceSummary(root){
+ const invalid=()=>fail('Invalid package provenance metadata. Extract the complete named portable ZIP into a fresh folder.');
+ const path=join(root,'PACKAGE-PROVENANCE.json'),limit=4096;
+ let fd,metadata;
+ try{
+  fd=await open(path,constants.O_RDONLY|(constants.O_NOFOLLOW??0)|(constants.O_NONBLOCK??0));
+  const stat=await fd.stat();if(!stat.isFile()||stat.size>limit)invalid();
+  const bytes=Buffer.alloc(limit+1);let n=0;
+  while(n<bytes.length){
+   const {bytesRead}=await fd.read(bytes,n,bytes.length-n,null);if(!bytesRead)break;n+=bytesRead;
+  }
+  if(!n||n>limit)invalid();
+  metadata=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,n)));
+ }catch{invalid();}finally{if(fd)await fd.close();}
+ const keys=['schema','packageVersion','buildKind','sourceCommit','sourceGate'];
+ const validVersion=v=>typeof v==='string'&&v.length<=64&&/^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.test(v);
+ if(!metadata||typeof metadata!=='object'||Array.isArray(metadata)||Object.keys(metadata).length!==keys.length||
+    keys.some(k=>!Object.hasOwn(metadata,k))||metadata.schema!=='mcpscope.package-provenance/1'||!validVersion(metadata.packageVersion))invalid();
+ const {packageVersion,buildKind,sourceCommit,sourceGate}=metadata;
+ if(buildKind==='local'&&sourceCommit===null&&sourceGate==='not-asserted')
+  return 'Package '+packageVersion+' reports a local build; source commit unknown; source gate not asserted.';
+ if(buildKind==='hosted-preview'&&typeof sourceCommit==='string'&&/^[a-f0-9]{40}$/.test(sourceCommit)&&sourceGate==='reported-passed')
+  return 'Package '+packageVersion+' reports hosted preview source '+sourceCommit+'; source gate reported passed (not independently verified).';
+ return invalid();
 }
 function probe(port){
  // Momentarily reserve just the proposed loopback port. No HTTP handler or
@@ -93,8 +121,9 @@ async function main(){
  try{
   requireRuntime();selected=options(args);const root=await packageRoot();
   if(selected.check){
+   const provenance=await provenanceSummary(root);
    await probe(selected.port);
-   process.stdout.write('Node.js '+process.versions.node+'; required portable files present.\nLoopback port '+selected.port+' is available now. No workbench started.\nReadiness only; run node verify-package.mjs in a fresh folder to check file integrity (not authenticity).\n');
+   process.stdout.write('Node.js '+process.versions.node+'; required portable files present.\n'+provenance+'\nLoopback port '+selected.port+' is available now. No workbench started.\nReadiness only; run node verify-package.mjs in a fresh folder to check file integrity (not authenticity). Compare reported source with trusted release notes.\n');
    return;
   }
   const {start}=await import(pathToFileURL(join(root,'server.mjs')).href);

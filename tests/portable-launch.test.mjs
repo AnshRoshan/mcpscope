@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
-import {mkdtemp,readFile,stat,rename,rm,realpath} from 'node:fs/promises';
+import {mkdtemp,readFile,writeFile,stat,rename,rm,realpath} from 'node:fs/promises';
 import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join,basename,dirname,isAbsolute,relative} from 'node:path';
@@ -43,6 +43,7 @@ test('portable readiness from a different working directory validates explicit p
  const check=node([launch,'--check','--port',String(port)],tmp,{PORT:'not-the-port'});success(check);
  assert.match(check.stdout,new RegExp('Node\\.js '+process.versions.node.replaceAll('.','\\.')));
  assert.match(check.stdout,new RegExp('Loopback port '+port+' is available now'));
+ assert.match(check.stdout,/reports a local build; source commit unknown; source gate not asserted/);
  assert.match(check.stdout,/Readiness only/);assert.match(check.stdout,/integrity \(not authenticity\)/);assert.doesNotMatch(check.stdout,/MCPscope local workbench: http/);
  const rebind=await bind(port);await close(rebind);
  const fromEnv=node([launch,'--check'],tmp,{PORT:String(port)});success(fromEnv);assert.match(fromEnv.stdout,new RegExp('Loopback port '+port));
@@ -65,12 +66,28 @@ test('occupied loopback port requests are actionable and never contact or termin
 }));
 test('missing portable worker fails before launch or port probing, without a misleading readiness message',async()=>isolated(async(tmp,out)=>{
  const launch=join(out,'launch.mjs'),port=await freePort();
- for(const file of ['review-worker.mjs','tools/codex-config-client.mjs','tools/codex-config-worker.mjs']){
+ for(const file of ['review-worker.mjs','tools/codex-config-client.mjs','tools/codex-config-worker.mjs','PACKAGE-PROVENANCE.json']){
   const required=join(out,file),moved=required+'.disabled';await rename(required,moved);
   try{for(const args of [['--check','--port',String(port)],['--port',String(port)]])refusal(node([launch,...args],tmp),new RegExp('Package file missing, empty or linked: '+file.replaceAll('.','\\.')));}
   finally{await rename(moved,required);}
  }
  const rebind=await bind(port);await close(rebind);
+}));
+
+test('readiness refuses malformed or oversized provenance without echoing untrusted metadata',async()=>isolated(async(tmp,out)=>{
+ const launch=join(out,'launch.mjs'),port=await freePort(),path=join(out,'PACKAGE-PROVENANCE.json');
+ const original=await readFile(path),metadata=JSON.parse(original),marker='SYNTHETIC_PRIVATE_PROVENANCE';
+ for(const body of [
+  JSON.stringify({...metadata,extra:marker}),JSON.stringify({...metadata,packageVersion:marker}),JSON.stringify({...metadata,sourceCommit:'a'.repeat(40)}),
+  JSON.stringify({...metadata,buildKind:'hosted-preview',sourceCommit:marker,sourceGate:'reported-passed'}),
+  JSON.stringify({...metadata,sourceGate:'reported-passed'}),JSON.stringify({...metadata,schema:marker}),
+  marker,Buffer.alloc(4097,32),Buffer.from([0xff,0xff])
+ ]){
+  await writeFile(path,body);const r=node([launch,'--check','--port',String(port)],tmp);
+  refusal(r,/Invalid package provenance metadata/);assert.ok(!r.stderr.includes(marker));
+ }
+ await writeFile(path,original);success(node([launch,'--check','--port',String(port)],tmp));
+ const rebound=await bind(port);await close(rebound);
 }));
 
 function waitForReady(child,base){

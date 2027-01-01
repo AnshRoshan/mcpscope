@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "fictionalLocal": {
+      "type": "stdio",
+      "command": "fictional-program",
+      "args": ["${workspaceFolder}/demo"]
+    },
+    "fictionalAdditional": {
+      "type": "stdio",
+      "command": "fictional-program",
+      "args": ["${DEMO_NAME}"]
+    },
+    "fictionalRemote": {
+      "type": "http",
+      "url": "https://example.invalid/mcp",
+      "headers": {"Authorization": "Bearer ${DEMO_TOKEN}"}
+    }
+  }
+}

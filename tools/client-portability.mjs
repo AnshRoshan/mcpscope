@@ -37,6 +37,10 @@ const hints = {
   unexaminedBindings:'Some interpolation syntax was not recognized in reviewed fields. Consult the target client; nothing was expanded.'
 };
 const order=Object.keys(hints);
+// Shared fixed vocabulary for count-only before/after evidence; never derived from input.
+const fileHints=new Set(['rootMapping','rootInputs','rootSandbox','extraRoot']);
+export const PORTABILITY_HINTS=Object.freeze(order.map(code=>Object.freeze({code,scope:fileHints.has(code)?'file':'server',guidance:hints[code]})));
+
 function validLiteralEndpoint(value){
  // Parsing is lexical only; URL construction does not contact a network or expand variables.
  if(!/^https?:\/\/[^/?#\\]/i.test(value)||value!==value.trim()||/[\u0000-\u0020\u007f\\]/.test(value))return false;

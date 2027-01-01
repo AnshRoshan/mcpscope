@@ -160,6 +160,9 @@ jobs:
       - name: Browser-only client configuration portability preflight
         run: node --test tests/client-portability.browser.test.mjs
 
+      - name: Browser-only count comparison of two Copilot preflights
+        run: node --test tests/client-portability-comparison.browser.test.mjs
+
       - name: Explicit native Codex TOML browser inventory
         run: node --test tests/codex-config.browser.test.mjs
 
@@ -198,6 +201,12 @@ jobs:
 
       - name: Strict scoped relative timeline
         run: node --test tests/relative-timeline.browser.test.mjs
+
+      - name: Observed recorded initialize fields
+        run: node --test tests/initialize-evidence.browser.test.mjs
+
+      - name: Capture workspace capacity and retention
+        run: node --test tests/workspace-retention.browser.test.mjs
 
       - name: Verify tracked files are unchanged
         run: git diff --exit-code

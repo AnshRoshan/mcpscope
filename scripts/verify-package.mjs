@@ -13,7 +13,7 @@ const required=[
  'server.mjs','index.html','dist/main.js','review-worker.mjs',
  'src/app/globals.css','tools/blastmap.mjs','tools/capture-review.mjs','tools/surface-compare.mjs','tools/comparison-brief.mjs','tools/engine.mjs','tools/artifact.mjs','tools/client-portability.mjs','tools/codex-config-client.mjs','tools/codex-config-worker.mjs',
  'src/lib/redaction.mjs','LICENSE','THIRD-PARTY-NOTICES.json',
- 'START-HERE.md','verify-package.mjs','launch.mjs',
+ 'START-HERE.md','PACKAGE-PROVENANCE.json','verify-package.mjs','launch.mjs',
  'examples/config.json',
  'examples/config-reduced.json',
  'examples/capture.json',

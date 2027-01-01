@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
-import {readFile,writeFile,mkdtemp,mkdir,stat,rename,rm,realpath} from 'node:fs/promises';
+import {spawn,spawnSync} from 'node:child_process';
+import {readFile,writeFile,mkdtemp,mkdir,stat,rename,rm,realpath,open} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,basename,dirname,isAbsolute,relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -27,6 +27,23 @@ async function scratch(fn){
     assert.ok(rel&&!rel.startsWith('..')&&!isAbsolute(rel)&&basename(target).startsWith('mcpscope-capture-cli-'));
     await rm(target,{recursive:true,force:true});
   }
+}
+
+// A real child with a caller-owned pipe. An outer deadline prevents the test
+// itself from hanging if the CLI ever regresses.
+function writePipe(child,bytes){return new Promise((resolve,reject)=>child.stdin.write(bytes,error=>error?reject(error):resolve()));}
+async function pipeRun(entry,args,cwd,produce,env=process.env){
+  const child=spawn(process.execPath,[entry,...args],{cwd,env,stdio:['pipe','pipe','pipe']});
+  let stdout='',stderr='',expired=false;
+  child.stdout.setEncoding('utf8');child.stderr.setEncoding('utf8');
+  child.stdout.on('data',chunk=>stdout+=chunk);child.stderr.on('data',chunk=>stderr+=chunk);
+  child.stdin.on('error',()=>{}); // expected if the consumer refuses and closes first
+  const closed=new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',(status,signal)=>resolve({status,signal}));});
+  const timer=setTimeout(()=>{expired=true;child.kill()},12000);
+  try{
+    await produce(child);
+    const result=await closed;assert.ok(!expired,'CLI subprocess exceeded hard test deadline');return {...result,stdout,stderr};
+  }finally{clearTimeout(timer);child.stdin.destroy();if(child.exitCode===null&&child.signalCode===null)child.kill();await closed;}
 }
 
 test('actual generic file yields a single low-disclosure summary with incomplete coverage and absent timing',()=>{
@@ -84,6 +101,54 @@ test('optional output is exactly stdout bytes written exclusively, never overwri
   assert.equal(await readFile(path,'utf8'),expected.stdout);assert.equal(await readFile(input,'utf8'),'{"tools":[]}');
   const missing=join(dir,'missing','summary.json');failure(run([input,'--out',missing]),'OUTPUT');
 }));
+
+test('explicit stdin yields the same bytes as local file in v1/v2 and every supported recording format',async()=>scratch(async dir=>{
+  const marker='SYNTHETIC_STDIN_MUST_NOT_READ_DASH_FILE';
+  await writeFile(join(dir,'-'),JSON.stringify([{name:marker,inputSchema:{type:'object'}}]));
+  for(const [file,extra] of [[generic,[]],[historical,[]],[recording,['--format','mcporter']]]){
+    const bytes=await readFile(file);
+    for(const version of [[],['--summary-version','2']]){
+      const expected=run([file,...extra,...version]),actual=run(['-',...extra,...version],{cwd:dir,input:bytes});
+      ok(expected);ok(actual);assert.equal(actual.stdout,expected.stdout);
+    }
+  }
+  const asFile=ok(run(['./-'],{cwd:dir}));assert.equal(asFile.scopes[0].catalog.definitions,1);
+  // A file argument ignores piped bytes, and stdin is never inferred from absence of arguments.
+  const expected=run([generic]),unchanged=run([generic],{input:Buffer.from(marker)});
+  assert.equal(unchanged.stdout,expected.stdout);assert.equal(unchanged.status,0);
+  failure(run([],{input:await readFile(generic)}),'USAGE');
+  failure(run(['-','--out','-'],{input:await readFile(generic)}),'USAGE');
+  failure(run(['-','--format','auto'],{input:await readFile(generic)}),'USAGE');
+  assert.match(run(['--help']).stdout,/standard input \(-\)/);
+}));
+test('stdin reads raw bytes across chunk boundaries, and explicit regular-file redirection is equivalent',async()=>scratch(async dir=>{
+  const file=join(dir,'utf8.json'),bytes=Buffer.from(JSON.stringify([{name:'fictional-é',inputSchema:{type:'object'}}]));
+  await writeFile(file,bytes);const expected=run([file]);ok(expected);
+  const split=bytes.indexOf(0xc3)+1;assert.ok(split>0);
+  const streamed=await pipeRun(cli,['-'],dir,async child=>{
+    await writePipe(child,bytes.subarray(0,split));
+    await new Promise(resolve=>setTimeout(resolve,100));
+    child.stdin.end(bytes.subarray(split));
+  });
+  ok(streamed);assert.equal(streamed.stdout,expected.stdout);assert.doesNotMatch(streamed.stdout,/fictional|é/);
+  const openFile=await open(file,'r');
+  try{const redirected=run(['-'],{cwd:dir,stdio:[openFile.fd,'pipe','pipe']});ok(redirected);assert.equal(redirected.stdout,expected.stdout);}
+  finally{await openFile.close();}
+}));
+test('stdin cap, strict UTF-8, malformed recording and exclusive outputs are fixed failures',async()=>scratch(async dir=>{
+  const marker='SYNTHETIC_PRIVATE_STDIN',valid=Buffer.from('{"tools":[]}'),cap=1024*1024,out=join(dir,'summary.json'),invalidOut=join(dir,'never.json');
+  const exact=Buffer.concat([valid,Buffer.alloc(cap-valid.length,32)]);
+  const atLimit=run(['-'],{cwd:dir,input:exact});assert.deepEqual(ok(atLimit).scopes[0].catalog,{coverage:'observed',definitions:0});
+  failure(run(['-'],{cwd:dir,input:Buffer.concat([exact,Buffer.from(' ')])}),'STDIN');
+  failure(run(['-'],{cwd:dir,input:Buffer.alloc(0)}),'STDIN');
+  failure(run(['-'],{cwd:dir,input:Buffer.from([0x7b,0xc3,0x7d])}),'STDIN');
+  failure(run(['-','--out',invalidOut],{cwd:dir,input:Buffer.from('{"'+marker+'":')}),'REVIEW',marker);
+  await assert.rejects(stat(invalidOut),{code:'ENOENT'});
+  const saved=run(['-','--out',out],{cwd:dir,input:valid});assert.equal(saved.status,0,saved.stderr);assert.equal(saved.stdout,'');assert.equal(saved.stderr,'');
+  const original=await readFile(out,'utf8');assert.equal(original,run(['-'],{cwd:dir,input:valid}).stdout);
+  failure(run(['-','--out',out],{cwd:dir,input:valid}),'OUTPUT');assert.equal(await readFile(out,'utf8'),original);
+}));
+
 test('version 1 default is byte-identical to the original golden summary and an explicit version 1 selection',()=>{
   const result=run([generic]);ok(result);
   assert.equal(result.stdout,JSON.stringify({schema:'mcpscope.capture-summary/1',format:'generic',scopes:[
@@ -220,6 +285,30 @@ test('standalone package integrity and actual Node-only CLI need neither source 
     const result=node([join(out,'tools/capture-review.mjs'),...args,'--summary-version','2'],{cwd:dir,env});
     ok(result);assert.equal(result.stdout,run([...args,'--summary-version','2']).stdout);
   }
+  // Exercise the prebuilt CLI from a different cwd and with the server absent.
+  const entry=join(out,'tools/capture-review.mjs'),fixture=await readFile(join(out,'examples/legacy-batch.jsonl'));
+  const pipe=node([entry,'-','--summary-version','2'],{cwd:dir,env,input:fixture});ok(pipe);
+  assert.equal(pipe.stdout,run([historical,'--summary-version','2']).stdout);
+  const valid=Buffer.from('{"tools":[]}'),exact=Buffer.concat([valid,Buffer.alloc(1024*1024-valid.length,32)]);
+  assert.equal(ok(node([entry,'-'],{cwd:dir,env,input:exact})).scopes[0].catalog.definitions,0);
+  failure(node([entry,'-'],{cwd:dir,env,input:Buffer.concat([exact,Buffer.from(' ')])}),'STDIN');
+  failure(node([entry,'-'],{cwd:dir,env,input:Buffer.from([0xff])}),'STDIN');
+  const notWritten=join(dir,'stdin-timeout.json'),marker='SYNTHETIC_PRIVATE_STDIN_TIMEOUT';
+  let drip,elapsed;const start=Date.now();
+  try{
+    const hung=await pipeRun(entry,['-','--out',notWritten],dir,async child=>{
+      // Even the complete JSON content cannot be reviewed until EOF. Small
+      // periodic chunks must not extend the total input deadline.
+      await writePipe(child,Buffer.from(JSON.stringify([{name:marker,inputSchema:{type:'object'}}])));
+      drip=setInterval(()=>{if(child.stdin.writable)child.stdin.write(' ')},200);
+    },env);
+    elapsed=Date.now()-start;failure(hung,'STDIN',marker);
+    assert.ok(elapsed>=4500&&elapsed<11000,'held stdin must stop on its fixed total deadline');
+    await assert.rejects(stat(notWritten),{code:'ENOENT'});
+  }finally{clearInterval(drip);}
+  // File input does not wait for an inherited open pipe.
+  const fileOnly=await pipeRun(entry,[join(out,'examples/capture.json')],dir,async()=>{},env);ok(fileOnly);
+  assert.equal(fileOnly.stdout,run([generic]).stdout);
   await rename(join(out,'review-worker.mjs'),join(out,'review-worker.disabled'));
   failure(node([join(out,'tools/capture-review.mjs'),generic],{cwd:dir,env}),'WORKER');
 }));

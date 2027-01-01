@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
-import {Activity,ArrowDownToLine,ArrowRight,Braces,Check,ChevronDown,ChevronRight,Clock3,Copy,FileJson2,Filter,GitCompareArrows,Info,Layers3,Menu,MoreHorizontal,Pin,Plus,Search,Settings2,ShieldAlert,Trash2,Upload, X} from 'lucide-react';
+import {Activity,ArrowDownToLine,ArrowRight,Braces,Check,ChevronDown,ChevronRight,Clock3,Copy,FileJson2,Filter,GitCompareArrows,Info,Layers3,Menu,MoreHorizontal,Pin,Plus,Search,Settings2,ShieldAlert,Upload, X} from 'lucide-react';
 import {compareSurfaces} from '../lib/surface';
 import TrafficControls from './traffic-controls';
 import {defaultTrafficFacets,trafficChoices,trafficView,type TrafficFacets} from '../lib/traffic-view';
@@ -8,6 +8,8 @@ import type { Frame,Tool,Violation,ResultIssue,SurfaceCoverage } from '../lib/an
 import ConfigReview from './config-review';
 import {SchemaEvidencePanel} from './schema-evidence-panel';
 import ToolCatalog from './tool-catalog';
+import WorkspaceRetention from './workspace-retention';
+import {workspaceLimits,workspaceSerializedBytes} from '../lib/workspace-capacity';
 import {projectInputEvidence,type CallSchemaEvidence} from '../lib/schema-evidence-view';
 import {exampleCapture} from '../lib/examples';
 import {inventoryTutorialCapture,inventoryTutorialName} from '../lib/inventory-tutorial';
@@ -15,6 +17,7 @@ import {summarizeToolMetrics} from '../lib/metrics';
 import {hasMaskedMarker} from '../lib/redaction.mjs';
 import {CaptureTimingComparison} from './capture-timing-comparison';
 import {RelativeTimeline} from './relative-timeline';
+import {InitializeEvidencePanel} from './initialize-evidence';
 import {renderCaptureHandoff,captureHandoffFilename} from '../lib/capture-handoff';
 
 type CaptureFormat='generic'|'mcporter';
@@ -28,7 +31,7 @@ const nav: {tab:Tab;icon:typeof Activity}[]=[{tab:'Config review',icon:ShieldAle
 const date=(v:string)=>new Date(v).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const pretty=(v:unknown)=>JSON.stringify(v,null,2);
 const bytes=(v:unknown)=>new Blob([JSON.stringify(v||'')]).size;
-const workspaceBytes=8*1024*1024;
+
 const savedSurfaceBytes=1024*1024;
 const scopeDescription=(p:ScopeProvenance)=>`MCPorter · ${p.server} · initiator ${p.initiator}${p.initiator==='recv'?' (may be client-served tools)':''} · session continuity unknown · ${p.lifecycleCount} lifecycle entries`;
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
@@ -65,7 +68,7 @@ type ScopedPayload=Omit<Capture,'id'|'createdAt'|'frameCount'|'provenance'>&{fra
 function scopedCaptures(payload:unknown):ScopedPayload[]{
  const fail=()=>{throw Error('Invalid MCPorter scope response; no captures were imported.');};
  if(!object(payload)||payload.kind!=='mcporter-scopes'||!Array.isArray(payload.captures)||payload.captures.length<1)return fail();
- if(payload.captures.length>10)throw Error('Workspace limit: this import would exceed 10 captures. No captures were imported.');
+ if(payload.captures.length>workspaceLimits.captures)throw Error('Workspace limit: this import would exceed 10 captures. No captures were imported.');
  const seen=new Set<string>();let count=0,toolsTotal=0;const result:ScopedPayload[]=[];
  for(const value of payload.captures){
   if(!object(value))return fail();
@@ -91,9 +94,9 @@ async function boundedScopeResponse(response:Response):Promise<unknown>{
  if(!response.body)throw Error('MCPorter response was empty.');
  const reader=response.body.getReader();const decoder=new TextDecoder('utf-8',{fatal:true});let size=0,text='';
  try{
-  while(true){const next=await reader.read();if(next.done)break;size+=next.value.byteLength;if(size>workspaceBytes)throw Error('MCPorter response exceeds 8 MiB; split the recording before importing.');text+=decoder.decode(next.value,{stream:true});}
+  while(true){const next=await reader.read();if(next.done)break;size+=next.value.byteLength;if(size>workspaceLimits.bytes)throw Error('MCPorter response exceeds 8 MiB; split the recording before importing.');text+=decoder.decode(next.value,{stream:true});}
   text+=decoder.decode();
- }catch(e){void reader.cancel().catch(()=>{});if(size>workspaceBytes)throw e;throw Error('MCPorter response could not be read safely.');}finally{reader.releaseLock();}
+ }catch(e){void reader.cancel().catch(()=>{});if(size>workspaceLimits.bytes)throw e;throw Error('MCPorter response could not be read safely.');}finally{reader.releaseLock();}
  try{return JSON.parse(text);}catch{throw Error('Invalid MCPorter scope response; no captures were imported.');}
 }
 
@@ -192,13 +195,13 @@ export default function HomePage(){
     return {ok:true};
    }
    if(body.action==='import'){
-    if(data.captures.length>=10)throw Error('Workspace limit reached: remove a capture before importing another.');
+    if(data.captures.length>=workspaceLimits.captures)throw Error('Workspace limit reached: remove a capture before importing another.');
     const scoped=body.format==='mcporter';
     const r=await fetch('/api/capture',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:body.name,text:body.text,...(scoped?{format:'mcporter'}:{})})});
     const payload=scoped?await boundedScopeResponse(r):await r.json();
     if(!r.ok)throw Error(object(payload)&&typeof payload.error==='string'?payload.error:'Capture import failed.');
     const incoming=scoped?scopedCaptures(payload):[payload];
-    if(data.captures.length+incoming.length>10)throw Error('Workspace limit: this import would exceed 10 captures. No captures were imported.');
+    if(data.captures.length+incoming.length>workspaceLimits.captures)throw Error('Workspace limit: this import would exceed 10 captures. No captures were imported.');
     const newCaptures:Capture[]=[],newFrames:StoredFrame[]=[];
     for(const scope of incoming){
      const id=crypto.randomUUID();
@@ -206,11 +209,11 @@ export default function HomePage(){
      newCaptures.push(cap);newFrames.push(...scope.frames.map((f:Frame)=>({id:crypto.randomUUID(),captureId:id,data:f})));
     }
     const next={captures:[...data.captures,...newCaptures],frames:[...data.frames,...newFrames],snapshots:data.snapshots};
-    if(bytes(next)>workspaceBytes)throw Error('Workspace exceeds 8 MiB; remove captures before importing another.');
+    if(workspaceSerializedBytes(next)>workspaceLimits.bytes)throw Error('Workspace exceeds 8 MiB; remove captures before importing another.');
     setData(next);return {capture:newCaptures[0],imported:newFrames.length,tools:newCaptures.reduce((sum,cap)=>sum+cap.tools.length,0),scopes:newCaptures.length};
    }
    if(body.action==='saved-surface'){
-    if(data.snapshots.length>=50)throw Error('Workspace limit: 50 snapshots.');
+    if(data.snapshots.length>=workspaceLimits.snapshots)throw Error('Workspace limit: 50 snapshots.');
     const file=body.file;if(!(file instanceof File))throw Error('Choose a saved capture JSON file.');
     if(file.size>savedSurfaceBytes)throw Error('Saved capture surface exceeds 1 MiB.');
     let raw:ArrayBuffer;try{raw=await file.arrayBuffer();}catch{throw Error('Saved capture file could not be read.');}
@@ -224,17 +227,17 @@ export default function HomePage(){
     const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',encoded))).map(n=>n.toString(16).padStart(2,'0')).join('');
     const snap:Snapshot={id:crypto.randomUUID(),captureId:null,origin:'supplied-artifact',label:projection.name,createdAt:projection.createdAt,surface:projection.surface,surfaceObserved:true,surfaceCoverage:projection.surfaceCoverage,frameCoverage:projection.frameCoverage,frameCount:projection.frameCount,retainedFrameCount:projection.retainedFrameCount,fingerprint,...(projection.provenance?{provenance:projection.provenance}:{})};
     const next={...data,snapshots:[...data.snapshots,snap]};
-    if(bytes(next)>workspaceBytes)throw Error('Workspace exceeds 8 MiB; no saved surface was loaded.');
+    if(workspaceSerializedBytes(next)>workspaceLimits.bytes)throw Error('Workspace exceeds 8 MiB; no saved surface was loaded.');
     setData(next);return {snapshot:snap};
    }
    if(body.action==='snapshot'){
-    if(data.snapshots.length>=50)throw Error('Workspace limit: 50 snapshots.');
+    if(data.snapshots.length>=workspaceLimits.snapshots)throw Error('Workspace limit: 50 snapshots.');
     const cap=data.captures.find(c=>c.id===body.captureId);if(!cap)throw Error('Capture not found.');
     if(!cap.surfaceObserved)throw Error('No tool catalog was observed in this capture.');
     const encoded=new TextEncoder().encode(JSON.stringify(cap.tools));
     const hex=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',encoded))).map(n=>n.toString(16).padStart(2,'0')).join('');
     const snap:Snapshot={id:crypto.randomUUID(),captureId:cap.id,label:String(body.label||'Snapshot').slice(0,80),fingerprint:hex,surface:cap.tools,surfaceObserved:cap.surfaceObserved,surfaceCoverage:cap.surfaceCoverage,...(cap.provenance?{provenance:cap.provenance}:{}),createdAt:new Date().toISOString()};
-    const next={...data,snapshots:[...data.snapshots,snap]};if(bytes(next)>8*1024*1024)throw Error('Workspace exceeds 8 MiB.');setData(next);return {ok:true};
+    const next={...data,snapshots:[...data.snapshots,snap]};if(workspaceSerializedBytes(next)>workspaceLimits.bytes)throw Error('Workspace exceeds 8 MiB.');setData(next);return {ok:true};
    }
    throw Error('Unknown workspace action.');
   }catch(e){setError(e instanceof Error?e.message:'Request failed.');return null;}finally{mutationActive.current=false;setBusy(false);}
@@ -254,7 +257,7 @@ export default function HomePage(){
  }
  async function pin(){if(!capture)return;const out=await mutate('POST',{action:'snapshot',captureId:capture.id,label:label.trim()||`${capture.name} · ${date(new Date().toISOString())}`});if(out){setLabel('');setTab('Diff');setNotice('Surface snapshot pinned. Import another version to compare.');}}
  async function deleteCapture(){if(mutationActive.current||!capture||!confirm(`Delete “${capture.name}” and its snapshots? This cannot be undone.`))return;const out=await mutate('DELETE',{captureId:capture.id});if(out){setSelected(null);setNotice('Capture deleted.');}}
- async function deleteAll(){if(mutationActive.current||!confirm('Delete every capture and snapshot in this browser workspace? This cannot be undone.'))return;const out=await mutate('DELETE',{});if(out){setCaptureId('');setSelected(null);setDiffA('');setDiffB('');setNotice('Workspace data deleted.');}}
+ async function deleteAll(){if(mutationActive.current||!confirm('Delete every capture, retained frame and snapshot in this tab? Configuration and TOML reviews and downloaded files are not affected. This cannot be undone.'))return;const out=await mutate('DELETE',{});if(out){setCaptureId('');setSelected(null);setDiffA('');setDiffB('');setLabel('');copyGeneration.current++;setCopyFeedback(null);setExportOpen(false);setHandoff(null);setHandoffError('');setNotice('Workspace data deleted.');}}
  const exportObject=capture?{format:'mcpscope/capture-1',redaction:'automatic pattern matching; review before distribution',partial:frames.length<capture.frameCount,frameCoverage:frames.length<capture.frameCount?'partial-retained':'all-retained',inspection:capture.inspection,resultIssues:capture.resultIssues,metrics,metricsCoverage:{maskedCallsExcluded},capture:{name:capture.name,createdAt:capture.createdAt,frameCount:capture.frameCount,tools:capture.tools,anomalies:capture.anomalies,surfaceObserved:capture.surfaceObserved,surfaceCoverage:capture.surfaceCoverage,...(capture.provenance?{provenance:capture.provenance}:{})},frames:frames.map(f=>f.data)}:null;
  function openHandoff(){
   if(!capture)return;
@@ -297,10 +300,11 @@ export default function HomePage(){
   <div className="workspace" inert={mobileDrawer||undefined}><header className="topbar"><button ref={menuRef} className="mobile-menu icon-button" aria-label="Open navigation" aria-expanded={mobileDrawer} aria-controls="workspace-navigation" onClick={()=>setMobileNav(true)}><Menu size={19}/></button><div className="breadcrumb">Workspace <ChevronRight size={14}/> <strong>{tab}</strong>{capture&&tab!=='Settings'&&tab!=='Config review'&&<><ChevronRight size={14}/><span>{capture.name}</span></>}</div><div className="top-actions"><span className="privacy-pill"><span className="status-dot"/> NO OUTBOUND FETCH</span><button className="button primary" disabled={busy} onClick={openCaptureImport}><Plus size={15}/> Import capture</button></div></header>
    {notice&&<div className="notice" role="status"><Check size={15}/>{notice}<button aria-label="Dismiss notice" onClick={()=>setNotice('')}><X size={14}/></button></div>}
    {error&&!importOpen&&<div className="error-banner" role="alert"><ShieldAlert size={16}/><span>{error}</span><button aria-label="Dismiss error" onClick={()=>setError('')}><X size={14}/></button></div>}
-   <main className="main-content"><div hidden={tab!=='Config review'}><ConfigReview observedTools={capture?.provenance?.initiator==='recv'?[]:capture?.tools||[]} crossCheckUnavailable={capture?.provenance?.initiator==='recv'?'This receive-initiated MCPorter scope may describe tools served by the recording client. It is excluded from configured-server name comparison. Select a send-initiated scope.':undefined} crossCheckCaveat={capture?.provenance?.initiator==='send'?'MCPorter server aliases are local to each recording and do not identify a configured server.':undefined}/></div>{tab==='Config review'?null:tab==='Settings'?<><div className="page-heading"><div><h1 tabIndex={-1}>Settings</h1><p>Storage, privacy and workspace controls.</p></div></div><div className="settings-grid"><section className="panel"><h2>Data & privacy</h2><div className="setting-row"><span>Workspace identity</span><strong>This tab only</strong></div><div className="setting-row"><span>Capture storage</span><strong>Tab memory · redacted on import</strong></div><div className="setting-row"><span>Retention</span><strong>Until you reload or close this tab</strong></div><div className="setting-row"><span>Import limit</span><strong>1 MiB / 1,000 messages</strong></div><div className="setting-row"><span>Outbound peers</span><strong>None in analysis flow</strong></div><p className="panel-note">Automatic redaction detects common tokens and secret-named fields, not every possible secret. Inspect the preview before distributing an export. Reloading or closing this tab clears the workspace. Export only after reviewing.</p><button className="button danger" onClick={deleteAll} disabled={busy||(!data.captures.length&&!data.snapshots.length)}><Trash2 size={15}/> Clear capture workspace</button></section><section className="panel"><h2>Coverage</h2><p className="panel-note">This build analyzes imported captures and configurations. It does not run servers, proxy traffic, contact a rules feed, replay calls, or prove that a server is safe.</p><div className="setting-row"><span>Security rules</span><strong>Built-in static heuristics</strong></div><div className="setting-row"><span>Model keys</span><strong>Not used</strong></div><div className="setting-row"><span>Pricing</span><strong>Free · no hosted sharing</strong></div><a className="text-link" href="https://modelcontextprotocol.io/specification/2025-06-18/server/tools" target="_blank" rel="noreferrer">MCP tool specification <ArrowRight size={14}/></a></section></div></>:!capture&&tab==='Diff'?<><div className="page-heading"><div><h1 tabIndex={-1}>Diff</h1><p>Compare independent saved or observed tool surfaces. No active capture is required.</p></div></div>{diffPane}</>:!capture?<div className="empty-state first-run"><div className="empty-icon"><Layers3 size={30}/></div><h1 tabIndex={-1}>Inspect an MCP capture</h1><p>Paste a <code>tools/list</code> response or newline-delimited JSON-RPC messages. MCPscope pairs requests and responses, validates tools, and makes the surface reviewable.</p><button className="button primary large" onClick={openCaptureImport}><Upload size={16}/> Import your first capture</button><div className="format-help"><strong>Accepted inputs</strong><span>JSON object with <code>tools</code> or <code>result.tools</code></span><span>JSONL: one JSON-RPC 2.0 message per line</span><span>Or choose MCPorter recording (JSONL) explicitly</span><span>Up to 1 MiB and 1,000 messages per import</span></div></div>:<>
+   <main className="main-content"><div hidden={tab!=='Config review'}><ConfigReview observedTools={capture?.provenance?.initiator==='recv'?[]:capture?.tools||[]} crossCheckUnavailable={capture?.provenance?.initiator==='recv'?'This receive-initiated MCPorter scope may describe tools served by the recording client. It is excluded from configured-server name comparison. Select a send-initiated scope.':undefined} crossCheckCaveat={capture?.provenance?.initiator==='send'?'MCPorter server aliases are local to each recording and do not identify a configured server.':undefined}/></div>{tab==='Config review'?null:tab==='Settings'?<><div className="page-heading"><div><h1 tabIndex={-1}>Settings</h1><p>Storage, privacy and workspace controls.</p></div></div><div className="settings-grid"><WorkspaceRetention data={data} busy={busy} onClear={deleteAll}/><section className="panel"><h2>Coverage</h2><p className="panel-note">This build analyzes imported captures and configurations. It does not run servers, proxy traffic, contact a rules feed, replay calls, or prove that a server is safe.</p><div className="setting-row"><span>Security rules</span><strong>Built-in static heuristics</strong></div><div className="setting-row"><span>Model keys</span><strong>Not used</strong></div><div className="setting-row"><span>Pricing</span><strong>Free · no hosted sharing</strong></div><a className="text-link" href="https://modelcontextprotocol.io/specification/2025-06-18/server/tools" target="_blank" rel="noreferrer">MCP tool specification <ArrowRight size={14}/></a></section></div></>:!capture&&tab==='Diff'?<><div className="page-heading"><div><h1 tabIndex={-1}>Diff</h1><p>Compare independent saved or observed tool surfaces. No active capture is required.</p></div></div>{diffPane}</>:!capture?<div className="empty-state first-run"><div className="empty-icon"><Layers3 size={30}/></div><h1 tabIndex={-1}>Inspect an MCP capture</h1><p>Paste a <code>tools/list</code> response or newline-delimited JSON-RPC messages. MCPscope pairs requests and responses, validates tools, and makes the surface reviewable.</p><button className="button primary large" onClick={openCaptureImport}><Upload size={16}/> Import your first capture</button><div className="format-help"><strong>Accepted inputs</strong><span>JSON object with <code>tools</code> or <code>result.tools</code></span><span>JSONL: one JSON-RPC 2.0 message per line</span><span>Or choose MCPorter recording (JSONL) explicitly</span><span>Up to 1 MiB and 1,000 messages per import</span></div></div>:<>
     <div className="page-heading"><div><div className="heading-title"><h1 tabIndex={-1}>{tab}</h1><span className="context-badge">{capture.name}</span></div><p>{tab==='Traffic'?'Request / response pairs from the imported capture':tab==='Tools'?'Tool definitions and JSON Schema 2020-12 checks on retained masked data':tab==='Metrics'?'Observed tool-call timings and payload sizes':tab==='Diff'?'Pinned tool surfaces and structural drift':tab==='Security'?'Static indicators from tool names and descriptions':''}</p>{capture.provenance&&<p className="panel-note" aria-label="Capture provenance">{scopeDescription(capture.provenance)}</p>}</div><div className="heading-actions">{tab==='Traffic'&&<button className="button" onClick={()=>{setHandoffError('');setExportOpen(true);}}><ArrowDownToLine size={15}/> Preview export</button>}{tab==='Tools'||tab==='Diff'?<button className="button" onClick={pin} disabled={busy||!capture.surfaceObserved}><Pin size={15}/> Pin snapshot</button>:null}<button className="icon-button subtle" title="Delete capture" aria-label="Delete capture" disabled={busy} onClick={deleteCapture}><MoreHorizontal size={19}/></button></div></div>
     <div className="summary-strip"><div><span>FRAMES</span><strong>{capture.frameCount}</strong></div><div><span>TOOLS</span><strong>{capture.tools.length}</strong></div><div><span title="Catalog definition review and output review notes; some checks may be skipped">SCHEMA NOTES</span><strong className={inspection.violations.length+resultIssues.length?'amber':''}>{inspection.violations.length+resultIssues.length}</strong></div><div><span>RULE HITS</span><strong className={inspection.findings.length?'amber':''}>{inspection.findings.length}</strong></div><div className="summary-date"><span>IMPORTED</span><strong>{date(capture.createdAt)}</strong></div></div>
     {tab==='Traffic'&&<div className="content-panel">{capture.anomalies.length>0&&<div className="anomaly-strip"><ShieldAlert size={15}/><span>{capture.anomalies.length} protocol anomal{capture.anomalies.length===1?'y':'ies'}: {capture.anomalies.slice(0,3).join(' · ')}{capture.anomalies.length>3?' · …':''}</span></div>}{capture.frameCount>frames.length&&<div className="anomaly-strip"><Info size={15}/><span>Partial list: {frames.length} of {capture.frameCount} frames loaded. Export includes only loaded frames; split your workspace by deleting older captures.</span></div>}<TrafficControls key={captureId} query={filter} setQuery={setFilter} fields={facetState} setFields={setFacetState} clear={resetTraffic} choices={trafficOptions} searchRef={searchRef} visible={visible.length} total={frames.length}/>{frames.length?<><div className="table-scroll"><table className="data-table traffic-table"><thead><tr><th>#</th><th>TIME</th><th>METHOD</th><th>TOOL / TARGET</th><th>STATUS</th><th className="right">DURATION</th><th className="right">↑ BYTES</th><th className="right">↓ BYTES</th></tr></thead><tbody>{visible.map(({id,data:f})=><tr key={id} tabIndex={0} className={`${selected===id?'selected':''} ${f.status==='error'||f.status==='tool error'?'error-row':''}`} onClick={()=>{setSelected(id);setDetailTab('Summary');}} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setSelected(id);setDetailTab('Summary');}}}><td className="muted mono">{String(f.ordinal+1).padStart(3,'0')}</td><td className="mono muted">{f.timestamp?new Date(f.timestamp).toLocaleTimeString():'-'}</td><td className="mono method">{f.method}</td><td className="mono">{f.toolName||'—'}</td><td><span className={`state ${f.status.replace(/\s/g,'-')}`}><span/> {f.status}</span>{outputReviewByOrdinal.has(f.ordinal)&&<span className="result-badge review-note-badge" title={outputReviewByOrdinal.get(f.ordinal)?'Catalog evidence unavailable for reliable output comparison':'Output review note; may be a mismatch or skipped comparison'}>{outputReviewByOrdinal.get(f.ordinal)?'schema unverified':'schema note'}</span>}</td><td className="right mono">{f.durationMs===null?'—':`${f.durationMs} ms`}</td><td className="right mono muted">{bytes(f.request)}</td><td className="right mono muted">{f.response?bytes(f.response):'—'}</td></tr>)}</tbody></table></div>{!visible.length&&<div className="inline-empty"><Filter size={20}/><strong>No matching frames</strong><p>Try another search, status, tool or timing filter.</p><button className="text-button" onClick={resetTraffic}>Clear filter</button></div>}</>:<div className="inline-empty"><Activity size={21}/><strong>No JSON-RPC frames in this capture</strong><p>{capture.provenance?'No request frames were retained for this scoped recording. Lifecycle or unmatched events may be noted; this is not proof of a complete record.':'This import contains a tool surface only. Open Tools to review it, or import JSONL messages to inspect traffic.'}</p><button className="text-button" onClick={()=>setTab('Tools')}>View tools <ArrowRight size={14}/></button></div>}</div>}
+    {tab==='Traffic'&&<InitializeEvidencePanel key={'initialize:'+capture.id} frames={frames.map(f=>f.data)} importedCount={capture.frameCount}/>}
     {tab==='Traffic'&&frames.length>0&&<RelativeTimeline key={capture.id} rows={visible} retainedCount={frames.length} importedCount={capture.frameCount} onInspect={id=>{setSelected(id);setDetailTab('Summary');}}/>}
     {tab==='Tools'&&<SchemaEvidencePanel key={capture.id} frames={frames.map(f=>f.data)} outputNotices={resultIssues} reviews={capture.schemaEvidence} partial={frames.length<capture.frameCount}/>}
     {tab==='Tools'&&<ToolCatalog key={'catalog:'+capture.id} tools={capture.tools} violations={inspection.violations} surfaceObserved={capture.surfaceObserved} surfaceCoverage={capture.surfaceCoverage}/>}

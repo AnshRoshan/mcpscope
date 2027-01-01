@@ -2,6 +2,8 @@ import {useEffect,useId,useMemo,useRef,useState} from 'react';
 import {summarizeCaptureTiming,type CaptureTimingSummary,type TimingEvidenceFrame} from '../lib/capture-timing-comparison';
 import {summarizeDurationDistribution} from '../lib/duration-distribution';
 import {DurationDistributionView} from './duration-distribution';
+import {renderTimingComparisonHandoff} from '../lib/timing-comparison-handoff';
+import {TimingComparisonHandoff} from './timing-comparison-handoff';
 
 type CaptureChoice={id:string;name:string;frameCount:number};
 type StoredTiming={captureId:string;data:TimingEvidenceFrame};
@@ -35,7 +37,8 @@ export function CaptureTimingComparison({captures,frames}:Props){
    if(!a||!b||a.id===b.id)return null;
    const aRows=frames.filter(f=>f.captureId===a.id).map(f=>f.data),bRows=frames.filter(f=>f.captureId===b.id).map(f=>f.data);
    return {summaries:[summarizeCaptureTiming(aRows,a.frameCount),summarizeCaptureTiming(bRows,b.frameCount)] as const,
-           distributions:[summarizeDurationDistribution(aRows),summarizeDurationDistribution(bRows)] as const};
+           distributions:[summarizeDurationDistribution(aRows),summarizeDurationDistribution(bRows)] as const,
+           handoff:renderTimingComparisonHandoff({frames:aRows,importedFrameCount:a.frameCount},{frames:bRows,importedFrameCount:b.frameCount})};
  },[a,b,frames]);
  const same=!!a&&!!b&&a.id===b.id;
  const options=captures.map((c,index)=>({id:c.id,label:`Capture ${index+1}: ${c.name}`}));
@@ -56,6 +59,7 @@ export function CaptureTimingComparison({captures,frames}:Props){
    </table>
    <p className="capture-compare__note">Timing samples include matched results and errors with finite observed durations; a measured zero is not missing. Percentiles are nearest-rank on each capture’s timed sample. No rate, traffic mix adjustment, schema or result quality, server identity, cause, or performance improvement is established.</p>
    <DurationDistributionView key={a?.id+'|'+b?.id} left={compared.distributions[0]} right={compared.distributions[1]} coverageA={retained(compared.summaries[0])} coverageB={retained(compared.summaries[1])}/>
+   <TimingComparisonHandoff key={JSON.stringify([a?.id,b?.id,compared.handoff])} json={compared.handoff}/>
   </>}
  </section>;
 }

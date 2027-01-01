@@ -12,6 +12,19 @@ In the browser, open Configuration review, paste or choose the same small saniti
 
 The fictional example contains two servers. Its report asks you to review the root mapping, editor inputs, environment-reference syntax, workspace substitution, an environment file, sandbox configuration and nested OAuth. It never prints the two server names or any paths, arguments, URLs, header names/values, variable names/defaults or tool names. Counts for a server-level item count distinct server entries, not occurrences; file-level items carry no server count.
 
+## Compare two independently checked drafts (current source)
+
+The editor and portable Copilot harness handle prompts, environment expressions, development mode and sandbox configuration differently. The [official forwarding and migration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration#_editor-forwarding-to-copilot) explains why copying or forwarding a definition is not the same as migrating it. A reviewer may want to compare documented shape hints before and after preparing an independent candidate, without retaining either raw file.
+
+1. Open **Configuration review**, choose or paste the fictional [editor example](examples/editor-portability.json), run **Check Copilot portability**, then **Pin current preflight as before**.
+2. Replace the editable draft with the fictional [after example](examples/portability-after.json), run **Check Copilot portability** again, then **Use current preflight as after**. The after example is separate synthetic data, not an automatic conversion; never remove your actual policy or credential-handling settings just to clear hints.
+3. Inspect file-level presence separately from server-level counts and their denominators. The example yields eight listed hint groups for two before declarations, and one listed hint for three after declarations. The workspace-expression count remains one in each; the same count is not evidence the same server was retained.
+4. Download the count-only comparison if useful. It contains the fixed target/version, before/after mappings and server totals, all known file-level booleans, all known per-server counts and arithmetic deltas, including zero matches on both sides. Review the aggregate information before sharing.
+
+The comparison retains only the allowlisted count projection and an in-tab selection number for each pin; the JSON draft remains editable separately. Both preflights use the existing 200,000-byte and 100-server limits and run entirely in the browser; no requests, config conversion, file/credential discovery, identity matching, policy enforcement, or comparison of native TOML is involved. Replacing a before selection clears its after selection; editing a draft does not relabel already pinned counts. **Clear portability comparison** clears its pins, and **Clear configuration review** clears both the preflight and comparison. No import of saved comparison files is offered. The source example pair can be copied from this guide even when a named portable release bundles a different set of fictional fixtures.
+
+A smaller count or a missing hint is **not** evidence of remediation, valid authentication, runtime compatibility or a better configuration. Per-server hint categories overlap and their denominators may differ; a file-level hint is a boolean, not a server count. Configuration scores, static findings and saved risk baselines are independent. Tests use the exact source example pair and actual browser download, including zero configured-endpoint connections.
+
 ## Interpreting results
 
 - **review-needed:** at least one listed difference, unknown field or unavailable assumption needs review. This is guidance, not proof the destination rejects the file.

@@ -212,3 +212,54 @@ dialog.modal-backdrop::backdrop,dialog.drawer-backdrop::backdrop{background:tran
 .relative-timeline__facts dd{font-size:12px;color:var(--text);margin:2px 0 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .relative-timeline__note{border-top:1px solid var(--line);padding-top:8px}
 @media(max-width:680px){.relative-timeline{padding:0 8px 8px}.relative-timeline__row{padding:8px}.relative-timeline__facts{grid-template-columns:repeat(2,minmax(0,1fr))}.relative-timeline__pager{gap:5px}.relative-timeline__pager .button{min-height:44px}}
+
+.initialize-evidence{margin-top:14px;border:1px solid var(--line);border-radius:5px;background:var(--panel);min-width:0;padding:0 14px 10px}
+.initialize-evidence summary{padding:10px 0;color:var(--blue);font-weight:700;cursor:pointer}
+.initialize-evidence :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.initialize-evidence p,.initialize-evidence caption{font-size:12px;line-height:1.55;color:#b7c6d3;margin:6px 0;overflow-wrap:anywhere;text-align:left}
+.initialize-evidence__counts{display:flex;flex-wrap:wrap;gap:6px 18px;color:var(--muted);font-size:12px;margin:8px 0}
+.initialize-evidence__counts strong{color:var(--text)}
+.initialize-evidence .data-table{width:100%;min-width:0;table-layout:fixed}
+.initialize-evidence .data-table th,.initialize-evidence .data-table td{overflow-wrap:anywhere}
+
+/* Aggregate comparison handoff stays within the existing Metrics card. */
+.timing-handoff{min-width:0;margin:0 16px 16px;border:1px solid var(--line);border-radius:5px;padding:12px}
+.timing-handoff>summary{cursor:pointer;font-weight:650;line-height:1.6;color:var(--text)}
+.timing-handoff .timing-handoff__caution{border-left:3px solid #c99b52;padding:8px;color:#f3c77f;background:var(--bg);margin:12px 0}
+.timing-handoff__preview{box-sizing:border-box;margin:12px 0;padding:10px;max-width:100%;max-height:275px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--line);border-radius:4px;font-size:11px;line-height:1.55;color:var(--text)}
+.timing-handoff__actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.timing-handoff__actions button{min-height:44px;white-space:normal}
+@media(max-width:680px){.timing-handoff{margin:0 10px 10px;padding:10px}}
+
+/* Count comparison uses neutral evidence labels, not severity or remediation cues. */
+.portability-comparison-pins{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:10px 0 16px}
+.portability-comparison-pins>div{display:grid;gap:5px;border:1px solid var(--line);padding:12px;min-width:0}
+.portability-comparison-pins span{font-size:10px;color:var(--muted);font-weight:700;letter-spacing:.5px}
+.portability-comparison-pins strong{font-size:14px;overflow-wrap:anywhere}
+.portability-comparison-pins small,.portability-hint-table small{color:var(--muted);font-size:11px;font-weight:400;line-height:1.55;overflow-wrap:anywhere}
+.portability-comparison h3{font-size:12px;margin-top:17px}
+.portability-hint-table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:left;font-size:11px}
+.portability-hint-table th,.portability-hint-table td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left;overflow-wrap:anywhere}
+.portability-hint-table thead th:first-child{width:57%}
+.portability-hint-table tbody th strong,.portability-hint-table small{display:block}
+.portability-hint-table tbody td{font-variant-numeric:tabular-nums}
+@media(max-width:680px){.portability-comparison .config-actions .button{min-height:44px;white-space:normal}.portability-hint-table thead th:first-child{width:46%}.portability-hint-table th,.portability-hint-table td{padding:7px 4px}}
+
+.workspace-retention{min-width:0}
+.workspace-retention h2{margin-top:0}
+.retention-allowances{margin:14px 0 0}
+.retention-allowance{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.retention-allowance dt,.retention-fact dt{color:var(--muted);overflow-wrap:anywhere}
+.retention-allowance dd,.retention-fact dd{margin:0;text-align:right;color:var(--text);font-variant-numeric:tabular-nums}
+.retention-allowance dd{display:grid;gap:3px}
+.retention-allowance dd strong,.retention-allowance dd span{overflow-wrap:anywhere}
+.retention-allowance dd span{font-size:11px;color:var(--muted)}
+.retention-allowance meter{appearance:none;display:block;margin-top:3px;width:100%;height:6px;border:0;border-radius:4px;overflow:hidden;background:var(--bg);color:var(--blue)}
+.retention-allowance meter::-webkit-meter-bar{height:6px;border:0;background:var(--bg)}
+.retention-allowance meter::-webkit-meter-optimum-value{background:var(--blue);border-radius:4px}
+.retention-allowance meter::-moz-meter-bar{background:var(--blue);border-radius:4px}
+.retention-fact dd{font-weight:600}
+.retention-controls{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.retention-controls h3{font-size:13px;margin:0}
+.retention-controls .button{max-width:100%}
+@media(max-width:360px){.retention-allowance{grid-template-columns:minmax(0,1fr);gap:5px}.retention-allowance dd{text-align:left}}

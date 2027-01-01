@@ -4,12 +4,13 @@ import {constants,existsSync,openSync,fstatSync,readSync,closeSync,lstatSync,wri
 import {Worker} from 'node:worker_threads';
 
 const help = `Offline capture review · Node.js 24+
-  node tools/capture-review.mjs <local-input-file> [--format generic|mcporter] [--summary-version 1|2] [--out <new-summary.json>]
+  node tools/capture-review.mjs <local-input-file|-> [--format generic|mcporter] [--summary-version 1|2] [--out <new-summary.json>]
   node tools/capture-review.mjs --help
 
 generic (default): sanitized MCP JSON or JSONL. mcporter: explicit MCPorter NDJSON; no format autodetection.
 Default summary 1 is unchanged. Explicit --summary-version 2 adds per-scope request-input review counts.
-Reads one regular UTF-8 file up to 1 MiB. Reviews it in a bounded local worker; starts no server.
+Reads one regular UTF-8 file or explicit standard input (-), up to 1 MiB.
+Standard input must be non-interactive and reach EOF within 5 seconds. A separate bounded local worker reviews the complete input; starts no server.
 Writes one count-only JSON summary to stdout or, with --out, to a new file in an existing directory.
 No call arguments, names, raw server identifiers, schemas or detailed findings are exported.
 Exit 0 means a review was produced, not that a system was audited or safe. Errors exit 1.
@@ -18,6 +19,7 @@ Source checkout: build first with bun run build:standalone. The portable folder 
 const codes={
   USAGE:'Invalid arguments. Use --help for usage.',
   INPUT:'Could not read the selected local regular UTF-8 file within the 1 MiB limit.',
+  STDIN:'Could not read complete non-interactive UTF-8 standard input within 1 MiB and 5 seconds.',
   WORKER:'Bundled review worker unavailable. Extract the complete package or build the source checkout.',
   REVIEW:'Recording could not be reviewed. Check the selected format, structure and review limits.',
   OUTPUT:'Could not create a new output file. Use a fresh filename in an existing local directory.',
@@ -32,7 +34,7 @@ function local(path){
   return typeof path==='string'&&path.length>0&&!path.startsWith('-')&&!/^(?:[\\/]{2}|[A-Za-z][A-Za-z\d+.-]*:\/\/)/.test(path);
 }
 function parse(args){
-  if(!local(args[0])||args.length%2!==1)fail('USAGE');
+  if((args[0]!=='-'&&!local(args[0]))||args.length%2!==1)fail('USAGE');
   const options={format:'generic',summaryVersion:1,out:null},seen=new Set();
   for(let i=1;i<args.length;i+=2){
     const key=args[i],v=args[i+1];
@@ -55,6 +57,40 @@ function readInput(path){
     if(!n||n>maxBytes)fail('INPUT');
     return new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,n));
   }catch{fail('INPUT')}finally{if(fd!==undefined)closeSync(fd)}
+}
+// Literal '-' alone opts into the caller's stdin. Do not inspect any other
+// file, await interactive input, or treat a partial stream as a recording.
+// Bound allocation before reading; keep the same byte cap and strict decoder
+// as file input. The total 5s EOF deadline is independent of the worker's.
+async function readStdin(){
+  let input;
+  try{input=process.stdin;}catch{fail('STDIN')}
+  if(input.isTTY)fail('STDIN');
+  const bytes=Buffer.alloc(maxBytes),deadline=performance.now()+5000;
+  return new Promise((resolve,reject)=>{
+    let n=0,settled=false;
+    const invalid=()=>new CliError('STDIN');
+    const finish=error=>{
+      if(settled)return;
+      settled=true;clearTimeout(timer);input.pause();
+      if(error){input.destroy();reject(error);return}
+      try{
+        if(!n||performance.now()>=deadline)throw invalid();
+        resolve(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,n)));
+      }catch{reject(invalid())}
+    };
+    const timer=setTimeout(()=>finish(invalid()),5000);
+    // Keep the error handler active through destroy, so pipe read/close
+    // diagnostics cannot become uncaught errors or echo supplied data.
+    input.on('error',()=>finish(invalid()));
+    input.once('close',()=>finish(invalid()));
+    input.once('end',()=>finish());
+    input.on('data',chunk=>{
+      if(settled)return;
+      if(!Buffer.isBuffer(chunk)||n+chunk.length>maxBytes||performance.now()>=deadline){finish(invalid());return}
+      chunk.copy(bytes,n);n+=chunk.length;
+    });
+  });
 }
 async function review(text,format){
   const inSource=existsSync(new URL('../package.json',import.meta.url));
@@ -138,7 +174,7 @@ try{
   const args=process.argv.slice(2);
   if(args.length===1&&(args[0]==='--help'||args[0]==='-h'))process.stdout.write(help);
   else{
-    const {input,format,summaryVersion,out}=parse(args);const data=await review(readInput(input),format);
+    const {input,format,summaryVersion,out}=parse(args);const text=input==='-'?await readStdin():readInput(input);const data=await review(text,format);
     const captures=format==='mcporter'?data.captures:[data];if(!Array.isArray(captures)||captures.length<1||captures.length>10)fail('REVIEW');
     const summary={schema:'mcpscope.capture-summary/'+summaryVersion,format,scopes:captures.map((c,i)=>scope(c,i,format,summaryVersion)),
       note:'Recorded evidence only. An observed catalog need not be complete. Missing timing and session continuity are not inferred. Output review note counts include skipped validation as well as findings; they are not unique failures or conformance evidence. No endpoints contacted or calls replayed.'+(summaryVersion===2?' Request-input counts concern only attributable retained tool-call request rows. Unreported or skipped is not a match or violation. Null counts indicate no attributable verdicts. A valid input verdict does not establish protocol success, valid output, authorization or safe execution.':'')};
