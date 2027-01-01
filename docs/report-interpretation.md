@@ -11,7 +11,7 @@ Review the JSON report in this order:
 | `schemaVersion`, `rulesVersion` | Compare artifacts using matching versions. |
 | `coverage.analyzed`, `coverage.notAnalyzed` | Read both. The scanner has not inspected server implementations, live permissions, actual runtime tools or model behavior. |
 | `coverage.inferredServers` | Number of server declarations without a nonempty tools array; the scanner inserts an inferred unknown capability, not evidence of a specific tool. |
-| `coverage.truncated` | The finding limit was reached. Results and drift are incomplete; false means only that this cap was not reached, not that runtime coverage is complete. |
+| `coverage.truncated` | At least one distinct finding was omitted by the cap (older previews conservatively flag reaching the cap). Results and drift are incomplete. False means no omitted distinct finding was detected, not that runtime coverage is complete. |
 | `triples[].origin`, `scope` | Declared/inferred surface, not proven grants. Actions are inferred from names, and an omitted tool scope becomes `*`. |
 | `credentialRefs[].name`, `lifetime` | Names of declared environment references; lifetime is unknown. No claim about valid or used credentials. |
 | `findings[].ruleId`, `severity`, `fingerprint`, `steps` | Review the heuristic and implicated declaration IDs. A matched rule is a reason to investigate, not evidence an exploit happened. |
