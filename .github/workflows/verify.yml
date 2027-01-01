@@ -98,5 +98,11 @@ jobs:
       - name: Clipboard denial fallback
         run: node --test tests/clipboard-fallback.test.mjs
 
+      - name: Empty catalog evidence
+        run: node --test tests/empty-catalog.browser.test.mjs
+
+      - name: Mobile navigation focus
+        run: node --test tests/mobile-nav-focus.test.mjs
+
       - name: Verify tracked files are unchanged
         run: git diff --exit-code
