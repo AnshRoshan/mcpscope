@@ -211,7 +211,7 @@ test('integrated browser journey: static preflight, recorded evidence, export, a
   await exportModal.getByRole('button',{name:'Close export'}).click();
 
   // A stale asynchronous file read must not overwrite a newer pasted draft.
-  await page.evaluate(()=>{const original=File.prototype.text;File.prototype.text=async function(){if(this.name.startsWith('slow-fixture'))await new Promise(r=>setTimeout(r,250));return original.call(this);};});
+  await page.evaluate(()=>{const original=File.prototype.arrayBuffer;File.prototype.arrayBuffer=async function(){if(this.name.startsWith('slow-fixture'))await new Promise(r=>setTimeout(r,250));return original.call(this);};});
   await nav('Config review').click();
   await page.getByLabel('Choose configuration JSON').setInputFiles({name:'slow-fixture.json',mimeType:'application/json',buffer:Buffer.from('{"stale":true}')});
   await editor.fill(JSON.stringify(reducedConfig));

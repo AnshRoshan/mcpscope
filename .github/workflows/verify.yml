@@ -107,5 +107,8 @@ jobs:
       - name: Portable client filter evidence
         run: node --test tests/portable-tool-selection.browser.test.mjs
 
+      - name: Strict UTF-8 import
+        run: node --test tests/file-utf8-browser.test.mjs
+
       - name: Verify tracked files are unchanged
         run: git diff --exit-code
