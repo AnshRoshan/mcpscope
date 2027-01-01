@@ -1,5 +1,15 @@
 import type {Tool} from './analysis';
 function record(v:unknown): Record<string,unknown>{return v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{};}
+/** Missing keywords are empty constraints; explicitly malformed values are not. */
+function propertyMap(v:unknown):Record<string,unknown>|null {
+  if(v===undefined)return {};
+  return v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
+}
+function requiredNames(v:unknown):string[]|null {
+  if(v===undefined)return [];
+  if(!Array.isArray(v)||!v.every(x=>typeof x==='string')||new Set(v).size!==v.length)return null;
+  return v;
+}
 function canonical(v:unknown):string {
   if(v===undefined)return 'undefined';
   if(Array.isArray(v))return '['+v.map(canonical).join(',')+']';
@@ -28,19 +38,27 @@ export function compareSurfaces(before:Tool[],after:Tool[]):Change[]{
       if(!old[field]||!next[field]||typeof old[field]!=='object'||typeof next[field]!=='object'||Array.isArray(old[field])||Array.isArray(next[field])){
         changes.push({tool:name,kind:'schema',detail:`${field} added, removed or changed form; inspect constraints.`,breaking:true});continue;
       }
-      const left=record(old[field]),right=record(next[field]);const lp=record(left.properties),rp=record(right.properties);
-      for(const prop of Object.keys(lp).sort())if(!Object.hasOwn(rp,prop))changes.push({tool:name,kind:'schema',detail:`${field}.${prop} removed`,breaking:true});
-      for(const prop of Object.keys(rp).sort()){
-        if(!Object.hasOwn(lp,prop))changes.push({tool:name,kind:'schema',detail:`${field}.${prop} added`,breaking:true});
-        else if(canonical(lp[prop])!==canonical(rp[prop]))changes.push({tool:name,kind:'schema',detail:`${field}.${prop} changed; inspect constraints.`,breaking:true});
+      const left=record(old[field]),right=record(next[field]);
+      const lp=propertyMap(left.properties),rp=propertyMap(right.properties);
+      if(lp===null||rp===null){
+        if(canonical(left.properties)!==canonical(right.properties))changes.push({tool:name,kind:'schema',detail:`${field}.properties changed with a malformed container; inspect manually.`,breaking:true});
+      }else{
+        for(const prop of Object.keys(lp).sort())if(!Object.hasOwn(rp,prop))changes.push({tool:name,kind:'schema',detail:`${field}.${prop} removed`,breaking:true});
+        for(const prop of Object.keys(rp).sort()){
+          if(!Object.hasOwn(lp,prop))changes.push({tool:name,kind:'schema',detail:`${field}.${prop} added`,breaking:true});
+          else if(canonical(lp[prop])!==canonical(rp[prop]))changes.push({tool:name,kind:'schema',detail:`${field}.${prop} changed; inspect constraints.`,breaking:true});
+        }
       }
-      const lr=Array.isArray(left.required)?left.required:[],rr=Array.isArray(right.required)?right.required:[];
-      for(const prop of rr)if(!lr.includes(prop))changes.push({tool:name,kind:'required',detail:`${field}.${String(prop)} became required`,breaking:true});
-      for(const prop of lr)if(!rr.includes(prop))changes.push({tool:name,kind:'required',detail:`${field}.${String(prop)} no longer required`,breaking:true});
+      const lr=requiredNames(left.required),rr=requiredNames(right.required);
+      if(lr===null||rr===null){
+        if(canonical(left.required)!==canonical(right.required))changes.push({tool:name,kind:'schema',detail:`${field}.required changed with a malformed definition; inspect manually.`,breaking:true});
+      }else{
+        for(const prop of rr)if(!lr.includes(prop))changes.push({tool:name,kind:'required',detail:`${field}.${prop} became required`,breaking:true});
+        for(const prop of lr)if(!rr.includes(prop))changes.push({tool:name,kind:'required',detail:`${field}.${prop} no longer required`,breaking:true});
+      }
       // Changes to root constraints (including nested allOf/oneOf/$defs, type, additionalProperties) must not disappear.
       const root=(obj:Record<string,unknown>)=>Object.fromEntries(Object.entries(obj).filter(([k])=>k!=='properties'&&k!=='required'));
       if(canonical(root(left))!==canonical(root(right)))changes.push({tool:name,kind:'schema',detail:`${field} root constraints changed; inspect manually.`,breaking:true});
-      if((!Array.isArray(left.required)||!Array.isArray(right.required))&&canonical(left.required)!==canonical(right.required)&&!lr.length&&!rr.length)changes.push({tool:name,kind:'schema',detail:`${field}.required definition changed`,breaking:true});
     }
     if(old.description!==next.description)changes.push({tool:name,kind:'description',detail:'Tool description changed',breaking:false});
     if(canonical(old.annotations)!==canonical(next.annotations))changes.push({tool:name,kind:'annotations',detail:'Annotations changed; review capability assumptions',breaking:true});
