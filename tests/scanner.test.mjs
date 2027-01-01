@@ -15,3 +15,17 @@ test('server annotations never downgrade a write verb',()=> {
  const r=scan({mcpServers:{x:{tools:[{name:'delete_files',annotations:{readOnlyHint:true}}]}}});
  assert.ok(r.findings.some(f=>f.ruleId==='annotation-conflict'));
 });
+
+test('shared masking removes recognized authorization and URI credentials from static scopes and keeps evidence identity stable',()=>{
+ const canaryA='Bearer SYNTHETIC_STATIC_TOKEN_ALPHA';
+ const canaryB='Bearer SYNTHETIC_STATIC_TOKEN_BETA';
+ const make=scope=>scan({mcpServers:{fictional:{tools:[{name:'read_file',scope}]}}});
+ const a=make(canaryA),b=make(canaryB);
+ assert.ok(!JSON.stringify(a).includes(canaryA));
+ assert.ok(!JSON.stringify(b).includes(canaryB));
+ assert.equal(a.triples[0].scope,'[REDACTED]');
+ assert.equal(a.triples[0].id,b.triples[0].id);
+ const basic='Basic '+Buffer.from('fixture:SYNTHETIC_STATIC_BASIC').toString('base64');
+ assert.ok(!JSON.stringify(make(basic)).includes(basic));
+ assert.ok(!JSON.stringify(make('https://fixture:SYNTHETIC_STATIC_URI@fixture.invalid')).includes('SYNTHETIC_STATIC_URI'));
+});
