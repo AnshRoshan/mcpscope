@@ -2,7 +2,47 @@
 import fs from 'node:fs';
 import {scan,compare,html} from './engine.mjs';
 const readUtf8=path=>new TextDecoder('utf-8',{fatal:true}).decode(fs.readFileSync(path));
-function artifact(path){const stat=fs.statSync(path);if(!stat.isFile()||stat.size>1024*1024)throw Error('Artifact exceeds limits');const value=JSON.parse(readUtf8(path));if(!value||typeof value!=='object'||!Number.isInteger(value.score)||value.score<0||value.score>100||!Array.isArray(value.findings)||value.findings.length>500||!Array.isArray(value.triples)||value.triples.length>1000||!value.coverage)throw Error('Invalid artifact');return value;}
+function artifact(path){
+ const limit=1024*1024;
+ const stat=fs.statSync(path);if(!stat.isFile()||stat.size>limit)throw Error('Artifact exceeds limits');
+ // Read at most the byte limit plus one, including when a file grows after stat.
+ const fd=fs.openSync(path,'r');let bytes=0;const buffer=Buffer.alloc(limit+1);
+ try{
+  const opened=fs.fstatSync(fd);if(!opened.isFile()||opened.size>limit)throw Error('Artifact exceeds limits');
+  while(bytes<buffer.length){const n=fs.readSync(fd,buffer,bytes,buffer.length-bytes,null);if(n===0)break;bytes+=n;}
+ }finally{fs.closeSync(fd);}
+ if(bytes>limit)throw Error('Artifact exceeds limits');
+ const value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buffer.subarray(0,bytes)));
+ const record=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+ const bounded=(v,max,min=1)=>typeof v==='string'&&v.length>=min&&v.length<=max;
+ const integer=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max;
+ const fingerprint=v=>typeof v==='string'&&/^[a-f0-9]{16}$/.test(v);
+ const array=(v,max)=>Array.isArray(v)&&v.length<=max;
+ const invalid=()=>{throw Error('Invalid artifact');};
+ if(!record(value)||value.schemaVersion!==1||!bounded(value.rulesVersion,64)||!integer(value.score,100)||!bounded(value.scoreMath,4096)||!array(value.findings,500)||!array(value.triples,1000)||!array(value.credentialRefs,500)||!record(value.coverage))invalid();
+ const coverage=value.coverage;
+ if(!bounded(coverage.analyzed,2048)||!bounded(coverage.notAnalyzed,2048)||!integer(coverage.inferredServers,100)||typeof coverage.truncated!=='boolean'||coverage.truncated!==(value.findings.length===500))invalid();
+ const ids=new Set();
+ for(const t of value.triples){
+  if(!record(t)||!fingerprint(t.id)||t.subject!=='agent'||!['read','write','send','delete','network','unknown'].includes(t.action)||!bounded(t.resource,512)||!bounded(t.scope,512,0)||!['declared','inferred'].includes(t.origin)||(t.toolName!==undefined&&!bounded(t.toolName,512))||(t.annotation!==undefined&&t.annotation!=='readOnlyHint:true'))invalid();
+  ids.add(t.id);
+ }
+ const credentialIds=new Set();const {createHash}=process.getBuiltinModule('node:crypto');
+ for(const ref of value.credentialRefs){
+  if(!record(ref)||!bounded(ref.server,512,0)||!bounded(ref.name,512,0)||!['credential','environment'].includes(ref.kind)||ref.lifetime!=='unknown')invalid();
+  if(ref.kind==='credential')credentialIds.add(createHash('sha256').update(`credential:${ref.server}:${ref.name}`).digest('hex').slice(0,16));
+ }
+ const weights={critical:25,high:15,medium:7,low:2};const fingerprints=new Set();const parts=[];
+ for(const f of value.findings){
+  if(!record(f)||!fingerprint(f.fingerprint)||fingerprints.has(f.fingerprint)||typeof f.severity!=='string'||!Object.hasOwn(weights,f.severity)||!bounded(f.ruleId,128)||!bounded(f.title,1024)||!bounded(f.owasp,128)||!bounded(f.category,128)||!bounded(f.remediation,2048)||!bounded(f.status,128)||!array(f.steps,2)||!f.steps.length||!f.steps.every(fingerprint)||!record(f.scoreParts)||!integer(f.scoreParts.reach,2)||f.scoreParts.reach!==f.steps.length||!integer(f.scoreParts.capability,100)||!integer(f.scoreParts.credential,100))invalid();
+  // The first step of credential-egress is a synthetic credential reference, not a tool triple.
+  if(f.steps.some((id,index)=>!ids.has(id)&&!(f.ruleId==='credential-egress'&&index===0&&f.steps.length===2&&credentialIds.has(id))))invalid();
+  fingerprints.add(f.fingerprint);parts.push(weights[f.severity]);
+ }
+ const calculated=Math.min(100,parts.reduce((sum,n)=>sum+n,0));
+ if(value.score!==calculated||value.scoreMath!==`min(100, ${parts.join(' + ')||'0'}) = ${calculated}`)invalid();
+ return value;
+}
 const [cmd,...args]=process.argv.slice(2);
 const ranks={low:1,medium:2,high:3,critical:4};
 function options(args){const out={};for(let i=0;i<args.length;i+=2){const key=args[i];const value=args[i+1];if(!['--out','--artifact','--fail-on'].includes(key)||!value||value.startsWith('--')||Object.hasOwn(out,key))throw Error('Invalid scan option');out[key]=value;}if(out['--fail-on']&&!Object.hasOwn(ranks,out['--fail-on']))throw Error('Invalid severity threshold');return out;}
