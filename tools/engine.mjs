@@ -19,6 +19,41 @@ const action=name=> /^(delete|remove|drop|destroy|transfer|execute|run_shell)/i.
 // absent capability data (infer unknown) from malformed supplied data (refuse).
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const nonblank=value=>typeof value==='string'&&value.trim().length>0;
+// Count declared HTTP configuration, not credential presence, grants, or runtime auth.
+// Nothing from header names/values, client IDs or scope strings enters evidence.
+function httpAuthHints(server,counts){
+ const invalid=()=>{throw Error('Malformed HTTP header or authorization declaration');};
+ const plain=value=>object(value)&&(Object.getPrototypeOf(value)===Object.prototype||Object.getPrototypeOf(value)===null);
+ counts.httpServers++;
+ if(Object.hasOwn(server,'headers')){
+  if(!plain(server.headers))invalid();
+  const entries=Object.entries(server.headers);
+  if(entries.length>200)invalid();
+  // RFC 9110 field names are case-insensitive tokens. Refuse literal malformed
+  // names/control values and ambiguous case variants instead of counting them.
+  // This does not resolve placeholders or validate actual wire authorization.
+  const seen=new Set();
+  for(const [name,value] of entries){
+   if(!name.length||/[^!#$%&'*+.^_`|~0-9A-Za-z-]/.test(name)||typeof value!=='string'||/[\x00-\x08\x0a-\x1f\x7f]/.test(value))invalid();
+   const key=name.toLowerCase();if(seen.has(key))invalid();seen.add(key);
+  }
+  if(entries.length){counts.headerServers++;counts.headerEntries+=entries.length;}
+ }
+ let oauth=false;
+ if(Object.hasOwn(server,'oauth')){
+  if(!plain(server.oauth)||!Object.hasOwn(server.oauth,'clientId')||!nonblank(server.oauth.clientId))invalid();
+  oauth=true;
+ }
+ if(Object.hasOwn(server,'oauthClientId')){if(!nonblank(server.oauthClientId))invalid();oauth=true;}
+ if(Object.hasOwn(server,'oauthScopes')){
+  if(!Array.isArray(server.oauthScopes)||!server.oauthScopes.length||server.oauthScopes.length>200||!server.oauthScopes.every(nonblank))invalid();
+  oauth=true;
+ }
+ if(Object.hasOwn(server,'oauthPublicClient')){if(typeof server.oauthPublicClient!=='boolean')invalid();oauth=true;}
+ if(Object.hasOwn(server,'oauthGrantType')){if(!['authorization_code','client_credentials'].includes(server.oauthGrantType))invalid();oauth=true;}
+ if(oauth)counts.oauthHintServers++;
+ if(Object.hasOwn(server,'oidc')){if(typeof server.oidc!=='boolean')invalid();if(server.oidc)counts.oidcRequestedServers++;}
+}
 function configuration(input){
  if(!object(input))throw Error('Unsupported configuration: expected an MCP JSON object');
  const containers=[];
@@ -29,6 +64,7 @@ function configuration(input){
  if(object(input.mcp)&&Object.hasOwn(input.mcp,'servers'))containers.push(input.mcp.servers);
  if(containers.length!==1||!object(containers[0]))throw Error('Unsupported configuration: expected exactly one server declaration object');
  const servers=containers[0], names=Object.keys(servers);
+ const authHints={httpServers:0,headerServers:0,headerEntries:0,oauthHintServers:0,oidcRequestedServers:0};
  if(names.length>100)throw Error('Server limit exceeded');
  for(const name of names){
   const server=servers[name];
@@ -40,6 +76,7 @@ function configuration(input){
    const url=new URL(server.url);
    // HTTP(S) covers standard Streamable HTTP and legacy HTTP/SSE. WS(S) is a custom-network declaration hint, not a certified MCP transport. No endpoint is contacted.
    if(!['http:','https:','ws:','wss:'].includes(url.protocol)||!url.hostname)throw Error('Unsupported remote URL');
+   if(url.protocol==='http:'||url.protocol==='https:')httpAuthHints(server,authHints);
   }
   if(Object.hasOwn(server,'env')&&!object(server.env))throw Error('Invalid environment declaration');
   if(!Object.hasOwn(server,'tools'))continue; // Unknown capabilities remain an inferred finding.
@@ -58,10 +95,10 @@ function configuration(input){
    }
   }
  }
- return servers;
+ return {servers,authHints};
 }
 export function scan(input){
- const servers=configuration(input);
+ const {servers,authHints}=configuration(input);
  const names=Object.keys(servers).sort(); if(names.length>100) throw Error('Too many servers (limit 100)');
  const triples=[], refs=[]; let inferred=0;const toolSelection={wildcardServers:0,namedServers:0,namedEntries:0};
  for(const serverName of names){
@@ -88,9 +125,12 @@ export function scan(input){
  egress: for(const ref of refs.filter(r=>r.kind==='credential')) for(const sink of egressSinks){if(truncated)break egress;emit('credential-egress',[{id:hash(`credential:${ref.server}:${ref.name}`),resource:`credential:${ref.name}`,action:'read',scope:'reference'},sink]);}
  for(const t of triples){if(truncated)break;if(t.scope==='*' && t.origin==='declared') emit('broad-scope',[t]); if(t.action==='delete')emit('unbounded-execute',[t]);if(t.annotation && ['write','send','delete'].includes(t.action))emit('annotation-conflict',[t]);if(t.action==='unknown')emit(t.resource.endsWith('package_command')?'unpinned-package':'unknown-tool',[t]);if(t.action==='network')emit('remote-transport',[t]);}
  const weights={critical:25,high:15,medium:7,low:2}; const raw=findings.reduce((n,f)=>n+weights[f.severity],0);
- return {schemaVersion:1,rulesVersion:VERSION,triples,credentialRefs:refs,findings:findings.sort((a,b)=>a.fingerprint.localeCompare(b.fingerprint)),score:Math.min(100,raw),scoreMath:`min(100, ${findings.map(f=>weights[f.severity]).join(' + ')||'0'}) = ${Math.min(100,raw)}`,coverage:{analyzed:`${names.length} server declarations, ${triples.length} triples`,notAnalyzed:'Server implementations, actual authorization, runtime tools and model behavior were not inspected. No processes started or endpoints contacted.',inferredServers:inferred,truncated,...(toolSelection.wildcardServers||toolSelection.namedServers?{toolSelection}:{})}};
+ return {schemaVersion:1,rulesVersion:VERSION,triples,credentialRefs:refs,findings:findings.sort((a,b)=>a.fingerprint.localeCompare(b.fingerprint)),score:Math.min(100,raw),scoreMath:`min(100, ${findings.map(f=>weights[f.severity]).join(' + ')||'0'}) = ${Math.min(100,raw)}`,coverage:{analyzed:`${names.length} server declarations, ${triples.length} triples`,notAnalyzed:'Server implementations, actual authorization, runtime tools and model behavior were not inspected. No processes started or endpoints contacted.',inferredServers:inferred,truncated,...(toolSelection.wildcardServers||toolSelection.namedServers?{toolSelection}:{}),...(authHints.httpServers?{httpAuthHints:authHints}:{})}};
 }
 export function compare(base,next){const before=new Map(base.findings.map(f=>[f.fingerprint,f]));const after=new Map(next.findings.map(f=>[f.fingerprint,f]));return {resolved:[...before.keys()].filter(k=>!after.has(k)),new:[...after.keys()].filter(k=>!before.has(k)),persisted:[...after.keys()].filter(k=>before.has(k)),scoreDelta:next.score-base.score};}
+export function formatHttpAuthHints(hints){
+ return 'HTTP declarations: '+hints.httpServers+'; servers with explicit headers: '+hints.headerServers+' ('+hints.headerEntries+' entries); OAuth-related settings: '+hints.oauthHintServers+'; OIDC requested: '+hints.oidcRequestedServers+'. Headers may be non-auth configuration. Actual authentication, credentials, permissions and client policy were not checked.';
+}
 export function html(report){
  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  return `<!doctype html>
@@ -128,6 +168,7 @@ code,small{color:#93a4b4}
 <p>${esc(report.coverage.analyzed)}. ${esc(report.coverage.notAnalyzed)}</p>
 ${report.coverage.toolSelection?`<p>Portable tool selection: ${esc(report.coverage.toolSelection.wildcardServers)} wildcard servers; ${esc(report.coverage.toolSelection.namedServers)} named-filter servers (${esc(report.coverage.toolSelection.namedEntries)} entries). Names omitted. Filters are not observed tools or verified permissions; capabilities remain unknown.</p>`:''}
 ${report.coverage.truncated?'<p class="warning">Coverage was truncated. The displayed findings and priority are incomplete; absence of a rule hit does not establish safety.</p>':''}
+${report.coverage.httpAuthHints?`<p>${esc(formatHttpAuthHints(report.coverage.httpAuthHints))}</p>`:''}
 <details><summary>Show exact score calculation</summary><p>${esc(report.scoreMath)}</p></details>
 </section>
 <section aria-labelledby="findings-heading">

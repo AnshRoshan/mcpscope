@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import {basename,dirname,join} from 'node:path';
-import {scan,compare,html,VERSION} from './engine.mjs';
+import {scan,compare,html,VERSION,formatHttpAuthHints} from './engine.mjs';
 import {validateArtifact} from './artifact.mjs';
 function readBoundedUtf8(path,limit){
  const stat=fs.statSync(path);if(!stat.isFile()||stat.size>limit)throw Error('Input file exceeds limits');
@@ -109,6 +109,7 @@ try{
   console.log(`Review priority ${report.score}/100 · ${report.findings.length} findings · ${report.scoreMath}`);
   console.log(report.coverage.analyzed+'. '+report.coverage.notAnalyzed);
   if(report.coverage.toolSelection){const s=report.coverage.toolSelection;console.log('Portable tool selection: '+s.wildcardServers+' wildcard servers; '+s.namedServers+' named-filter servers ('+s.namedEntries+' entries). Names omitted; capabilities remain unknown.');}
+  if(report.coverage.httpAuthHints)console.log(formatHttpAuthHints(report.coverage.httpAuthHints));
   for(const f of report.findings.slice(0,5))console.log(`${f.severity.toUpperCase()} ${f.title} [${f.fingerprint}]`);
   if(opts['--fail-on']){if(report.findings.some(f=>ranks[f.severity]>=ranks[opts['--fail-on']]))process.exitCode=2;else if(report.coverage.truncated){console.error('Review coverage truncated; threshold result is inconclusive.');process.exitCode=3;}}
   }

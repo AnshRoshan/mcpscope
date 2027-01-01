@@ -2,6 +2,7 @@ import {parentPort,workerData} from 'node:worker_threads';
 import {parseCapture, parseRecordedScope, inspectTools, inspectResults, redact} from './src/lib/analysis.ts';
 import {scan} from './tools/engine.mjs';
 import {projectBaseline} from './tools/artifact.mjs';
+import {projectSavedSurface} from './src/lib/saved-surface.ts';
 import {normalizeMcporterRecording} from './src/lib/mcporter.ts';
 function bound(root){
  const stack=[[root,0]];let count=0;
@@ -14,6 +15,10 @@ try{
   const value=JSON.parse(workerData.body);bound(value);result=scan(value);
  }else if(workerData.kind==='baseline'){
   const value=JSON.parse(workerData.body);bound(value);result=projectBaseline(value);
+ }else if(workerData.kind==='saved-surface'){
+  // Explicit saved-capture projection only: never parse or replay frames, inspect tools, or trust reported metrics.
+  const value=JSON.parse(workerData.body);bound(value);result=projectSavedSurface(value);bound(result);
+  if(Buffer.byteLength(JSON.stringify(result),'utf8')>1024*1024)throw Error('Saved surface exceeds review limits.');
  }else if(workerData.kind==='capture'){
   const {name,text,format}=JSON.parse(workerData.body);
   if(typeof name!=='string'||!name.trim()||typeof text!=='string')throw Error('A capture name and valid JSON/JSONL are required.');
@@ -44,6 +49,7 @@ try{
  // Never echo parser errors that may contain the user's input.
  const message=workerData.kind==='config'?'Configuration could not be reviewed. Check valid JSON, supported object shape, and review limits.':
   workerData.kind==='baseline'?(error?.message==='Incompatible report versions'?'Saved review rules version is incompatible with the current scanner.':'Saved review could not be validated. Check valid JSON, supported artifact structure, and review limits.'):
+  workerData.kind==='saved-surface'?'Saved capture surface could not be validated. Check capture-1 format, observed tool catalog, and review limits.':
   'Capture could not be reviewed. Check valid JSON or JSONL, supported structure, and review limits.';
  parentPort.postMessage({ok:false,error:message});
 }

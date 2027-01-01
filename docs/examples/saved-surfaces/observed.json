@@ -1,0 +1,61 @@
+{
+  "format": "mcpscope/capture-1",
+  "redaction": "automatic pattern matching; review before distribution",
+  "partial": false,
+  "frameCoverage": "all-retained",
+  "inspection": {
+    "violations": [],
+    "findings": []
+  },
+  "resultIssues": [],
+  "metrics": [],
+  "metricsCoverage": {
+    "maskedCallsExcluded": 0
+  },
+  "capture": {
+    "name": "Fictional catalog",
+    "createdAt": "2027-01-01T13:34:19.426Z",
+    "frameCount": 1,
+    "tools": [
+      {
+        "name": "read_note",
+        "inputSchema": {
+          "type": "object"
+        }
+      }
+    ],
+    "anomalies": [],
+    "surfaceObserved": true,
+    "surfaceCoverage": "observed"
+  },
+  "frames": [
+    {
+      "ordinal": 0,
+      "rpcId": "1",
+      "method": "tools/list",
+      "toolName": "",
+      "status": "ok",
+      "durationMs": null,
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/list"
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "tools": [
+            {
+              "name": "read_note",
+              "inputSchema": {
+                "type": "object"
+              }
+            }
+          ]
+        }
+      },
+      "timestamp": ""
+    }
+  ]
+}

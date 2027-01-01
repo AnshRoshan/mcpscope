@@ -1,0 +1,45 @@
+{
+  "format": "mcpscope/capture-1",
+  "redaction": "automatic pattern matching; review before distribution",
+  "partial": false,
+  "frameCoverage": "all-retained",
+  "inspection": {
+    "violations": [],
+    "findings": []
+  },
+  "resultIssues": [],
+  "metrics": [],
+  "metricsCoverage": {
+    "maskedCallsExcluded": 0
+  },
+  "capture": {
+    "name": "Fictional ping only",
+    "createdAt": "2027-01-01T13:34:20.572Z",
+    "frameCount": 1,
+    "tools": [],
+    "anomalies": [],
+    "surfaceObserved": false,
+    "surfaceCoverage": "unknown"
+  },
+  "frames": [
+    {
+      "ordinal": 0,
+      "rpcId": "1",
+      "method": "ping",
+      "toolName": "",
+      "status": "ok",
+      "durationMs": null,
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "ping"
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {}
+      },
+      "timestamp": ""
+    }
+  ]
+}

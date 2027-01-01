@@ -128,5 +128,19 @@ jobs:
       - name: Masked name evidence uncertainty
         run: node --test tests/masked-name-uncertainty.browser.test.mjs
 
+      - name: HTTP configuration hints interface
+        run: node --test tests/http-auth-hints.browser.test.mjs
+
+      - name: HTTP configuration hints actual worker round-trip
+        run: node --test tests/http-auth-hints-e2e.browser.test.mjs
+
+      - name: Saved capture surface interface
+        run: node --test tests/saved-surface-ui.browser.test.mjs
+
+      - name: Saved capture surface actual worker round-trip
+        run: node --test tests/saved-surface-fixture.browser.test.mjs
+      - name: Verify saved surface responsive layout and keyboard
+        run: node --test tests/saved-surface-layout.browser.test.mjs
+
       - name: Verify tracked files are unchanged
         run: git diff --exit-code
