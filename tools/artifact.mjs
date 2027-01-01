@@ -17,11 +17,16 @@ export function validateArtifact(value){
   const s=coverage.toolSelection;
   if(!record(s)||Object.keys(s).length!==3||!integer(s.wildcardServers,100)||!integer(s.namedServers,100)||!integer(s.namedEntries,20000)||s.wildcardServers+s.namedServers<1||s.wildcardServers+s.namedServers>coverage.inferredServers||s.namedEntries<s.namedServers||s.namedEntries>s.namedServers*200)invalid();
  }
+ if(coverage.httpAuthHints!==undefined){
+  const h=coverage.httpAuthHints;
+  if(!record(h)||Object.keys(h).length!==5||!integer(h.httpServers,100)||h.httpServers<1||!integer(h.headerServers,h.httpServers)||!integer(h.headerEntries,20000)||h.headerEntries<h.headerServers||h.headerEntries>h.headerServers*200||!integer(h.oauthHintServers,h.httpServers)||!integer(h.oidcRequestedServers,h.httpServers))invalid();
+ }
  const ids=new Set();
  for(const t of value.triples){
   if(!record(t)||!fingerprint(t.id)||t.subject!=='agent'||!['read','write','send','delete','network','unknown'].includes(t.action)||!bounded(t.resource,512)||!bounded(t.scope,512,0)||!['declared','inferred'].includes(t.origin)||(t.toolName!==undefined&&!bounded(t.toolName,512))||(t.annotation!==undefined&&t.annotation!=='readOnlyHint:true'))invalid();
   ids.add(t.id);
  }
+ if(coverage.httpAuthHints&&coverage.httpAuthHints.httpServers>value.triples.filter(t=>t.action==='network'&&t.origin==='declared').length)invalid();
  const credentialIds=new Set();
  for(const ref of value.credentialRefs){
   if(!record(ref)||!bounded(ref.server,512,0)||!bounded(ref.name,512,0)||!['credential','environment'].includes(ref.kind)||ref.lifetime!=='unknown')invalid();
