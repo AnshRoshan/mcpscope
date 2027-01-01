@@ -95,5 +95,8 @@ jobs:
       - name: Paginated surface and export coverage
         run: node --test tests/surface-coverage.browser.test.mjs
 
+      - name: Clipboard denial fallback
+        run: node --test tests/clipboard-fallback.test.mjs
+
       - name: Verify tracked files are unchanged
         run: git diff --exit-code
