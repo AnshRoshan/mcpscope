@@ -4,6 +4,20 @@ import {existsSync} from 'node:fs';
 import {chromium} from 'playwright-core';
 import {start} from '../server.mjs';
 function browserPath(){const c=[process.env.CHROME_PATH, process.env.PROGRAMFILES&&process.env.PROGRAMFILES+'/Google/Chrome/Application/chrome.exe',process.env['PROGRAMFILES(X86)']&&process.env['PROGRAMFILES(X86)']+'/Microsoft/Edge/Application/msedge.exe','/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser'];const p=c.find(x=>x&&existsSync(x));if(!p)throw Error('Set CHROME_PATH to an installed Chromium-family browser.');return p;}
+// Native select popups use platform-specific key handling. Exercise keyboard reachability
+// with Tab, then dispatch the actual selection through Playwright's native select action.
+async function shouldFocus(locator){
+ assert.ok(await locator.evaluate(el=>el===document.activeElement),'recorded-call control lost keyboard focus');
+}
+async function focusCallPicker(page,picker){
+ const before=page.getByRole('button',{name:'Delete capture',exact:true});
+ await before.focus();await shouldFocus(before);
+ await page.keyboard.press('Tab');await shouldFocus(picker);
+}
+async function selectFocusedCall(picker,value){
+ await shouldFocus(picker);await picker.selectOption(value);
+ assert.equal(await picker.inputValue(),value);await shouldFocus(picker);
+}
 test('Tools shows real recorded protocol and schema evidence without echoing payloads or inventing passing checks',{timeout:60000},async()=>{
  const server=await start(0);const base='http://127.0.0.1:'+server.address().port;let browser;
  try{
@@ -24,7 +38,7 @@ test('Tools shows real recorded protocol and schema evidence without echoing pay
   const nav=page.locator('nav .nav-item').filter({has:page.getByText('Tools',{exact:true})});await nav.click();
   const panel=page.getByRole('region',{name:'Recorded call evidence'});await panel.waitFor();const picker=panel.getByLabel('Recorded call',{exact:true});
   assert.deepEqual(await picker.locator('option').allTextContents(),['Frame 1','Frame 3','Frame 4','Frame 6']);assert.match(await panel.innerText(),/Result received/);assert.match(await panel.innerText(),/No prior definition/);await picker.selectOption('2');assert.match(await panel.innerText(),/Review note recorded/);assert.match(await panel.innerText(),/Does not match/);assert.ok(!(await panel.innerText()).includes(sentinel));assert.ok(!(await panel.innerText()).includes('fictional_demo'));assert.ok(!(await panel.innerText()).includes('Matches observed schema'));
-  await picker.focus();await picker.press('ArrowDown');assert.equal(await picker.inputValue(),'3');assert.match(await panel.innerText(),/Catalog changed/);assert.match(await panel.innerText(),/Matches observed schema/);await picker.press('ArrowDown');assert.equal(await picker.inputValue(),'5');assert.match(await panel.innerText(),/RPC error/);assert.match(await panel.innerText(),/No successful tool result/);
+  await focusCallPicker(page,picker);await selectFocusedCall(picker,'3');assert.match(await panel.innerText(),/Catalog changed/);assert.match(await panel.innerText(),/Matches observed schema/);await selectFocusedCall(picker,'5');assert.match(await panel.innerText(),/RPC error/);assert.match(await panel.innerText(),/No successful tool result/);
   const scoped=lines.split('\n').map(line=>{const m=JSON.parse(line);return JSON.stringify({...m,_meta:{server:'fictional-scope',dir:m.method&&m.id!==undefined?'send':'recv',ts:'2027-01-01T00:00:00Z'}});}).join('\n');
   await page.locator('.top-actions button').click();await modal.locator('#capture-format').selectOption('mcporter');await modal.locator('#capture-text').fill(scoped);await modal.locator('#capture-name').fill('Fictional scopes');await modal.getByRole('button',{name:'Import capture',exact:true}).click();await modal.waitFor({state:'hidden'});
   await page.locator('.capture-list .capture-item').filter({hasText:'Fictional scopes / server-1 / send'}).click();await nav.click();await picker.selectOption('2');assert.match(await panel.innerText(),/Result received/);assert.match(await panel.innerText(),/Review note recorded/);assert.match(await panel.innerText(),/Does not match/);
@@ -45,7 +59,7 @@ test('recorded-call picker is accessible across navigation, empty captures, and 
   const tools=nav.getByRole('button',{name:'Tools',exact:true});
   const panel=page.getByRole('region',{name:'Recorded call evidence'}),picker=panel.getByRole('combobox',{name:'Recorded call',exact:true});
   const position=panel.getByRole('status'),menu=page.getByRole('button',{name:'Open navigation'});
-  const shouldFocus=async locator=>assert.ok(await locator.evaluate(el=>el===document.activeElement),'focus lost: '+await locator.getAttribute('aria-label'));
+
   const asJsonl=messages=>messages.map(message=>JSON.stringify({jsonrpc:'2.0',...message})).join('\n');
   async function importCapture(name,text){
    await page.locator('.top-actions button').click();
@@ -71,10 +85,10 @@ test('recorded-call picker is accessible across navigation, empty captures, and 
   const pending=asJsonl(Array.from({length:1000},(_,i)=>({id:i+1,method:'tools/call',params:{name:'fictional_pending',arguments:{}}})));
   const pendingActual=await importCapture('Fictional maximum calls',pending);
   assert.equal(pendingActual.frames.length,1000);
-  const expectedReviews=Array.isArray(pendingActual.inputReviews)?1000:0;
+  assert.equal(pendingActual.inputReviews?.length,1000,'maximum capture must report all 1,000 explicit review records');
   await tools.focus();await tools.press('Enter');await shouldFocus(tools);
   assert.equal(await picker.locator('option').count(),1000);
-  assert.match(await panel.innerText(),new RegExp('Explicit request reviews: '+expectedReviews+' / 1000'));
+  assert.match(await panel.innerText(),/Explicit request reviews: 1000 \/ 1000/);
   const cdp=await context.newCDPSession(page);
   const ax=(await cdp.send('Accessibility.getFullAXTree')).nodes.filter(n=>!n.ignored);
   const combo=ax.find(n=>n.role?.value==='combobox'&&n.name?.value==='Recorded call');
@@ -83,11 +97,11 @@ test('recorded-call picker is accessible across navigation, empty captures, and 
   assert.ok(await picker.evaluate(el=>el.labels.length===1&&el.labels[0].textContent==='Recorded call'));
   assert.equal(await position.getAttribute('aria-atomic'),'true');
   assert.ok(ax.some(n=>n.role?.value==='status'&&n.properties?.some(p=>p.name==='live'&&p.value.value==='polite')),'accessible status is a polite live region');
-  await picker.focus();await picker.press('End');
-  assert.equal(await picker.inputValue(),'999');await shouldFocus(picker);assert.match(await position.textContent(),/Call 1000 of 1000\. Frame 1000\. Protocol outcome: No matched response\./);
+  await focusCallPicker(page,picker);await selectFocusedCall(picker,'999');
+  assert.match(await position.textContent(),/Call 1000 of 1000\. Frame 1000\. Protocol outcome: No matched response\./);
   assert.match(await position.textContent(),/Result content: Not evaluated/);
-  await picker.press('Home');assert.equal(await picker.inputValue(),'0');await shouldFocus(picker);
-  await picker.press('ArrowDown');assert.equal(await picker.inputValue(),'1');assert.match(await position.textContent(),/Call 2 of 1000\. Frame 2\./);
+  await selectFocusedCall(picker,'0');assert.match(await position.textContent(),/Call 1 of 1000\. Frame 1\./);
+  await selectFocusedCall(picker,'1');assert.match(await position.textContent(),/Call 2 of 1000\. Frame 2\./);
   assert.equal(await panel.locator('dl > div').count(),3,'only one selected call gets evidence cards');
   for(const width of [1280,360,320])await widthOkay(width);
 
@@ -95,7 +109,9 @@ test('recorded-call picker is accessible across navigation, empty captures, and 
   // reset on tab/capture boundaries, not retain an ordinal from the prior recording.
   await mobileSelect(nav.getByRole('button',{name:'Settings'}));assert.equal(await panel.count(),0);
   await mobileSelect(tools);await panel.waitFor();assert.equal(await picker.inputValue(),'0');
-  await picker.focus();await picker.press('End');await shouldFocus(picker);
+  // Compact navigation already verifies keyboard activation and focus restoration;
+  // focus the native form control without assuming the desktop tab order.
+  await picker.focus();await selectFocusedCall(picker,'999');
   await mobileSelect(page.locator('.capture-item').filter({hasText:'Fictional catalog only'}));await panel.waitFor();assert.equal(await picker.count(),0);
   await mobileSelect(page.locator('.capture-item').filter({hasText:'Fictional maximum calls'}));assert.equal(await picker.inputValue(),'0');
 
@@ -107,7 +123,7 @@ test('recorded-call picker is accessible across navigation, empty captures, and 
   for(let i=0;i<499;i++){const id=i+2;burst.push({id,method:'tools/call',params:{name:'fictional_burst',arguments:{}}},{id,result:{structuredContent:{}}});}
   const notesActual=await importCapture('Fictional large output notes',asJsonl(burst));assert.equal(notesActual.resultIssues.length,1497);
   await tools.focus();await tools.press('Enter');await shouldFocus(tools);
-  assert.equal(await picker.locator('option').count(),499);await picker.focus();await picker.press('End');await shouldFocus(picker);
+  assert.equal(await picker.locator('option').count(),499);await focusCallPicker(page,picker);await selectFocusedCall(picker,'499');assert.match(await position.textContent(),/Call 499 of 499\. Frame 500\./);
   assert.match(await panel.innerText(),/3 recorded output review notes/);
   assert.ok(!(await panel.innerText()).includes(marker));assert.equal(await panel.locator('dl > div').count(),3);
   for(const width of [1280,360,320])await widthOkay(width);
