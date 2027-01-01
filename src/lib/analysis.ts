@@ -96,10 +96,12 @@ export function parseCapture(text:string): {frames:Frame[]; tools:Tool[]; anomal
   return redact({frames,tools,anomalies}) as {frames:Frame[];tools:Tool[];anomalies:string[]};
 }
 export function inspectTools(tools:Tool[]): {violations:Violation[]; findings:{tool:string;severity:string;rule:string;reason:string}[]} {
+  const names=new Map<string,number>();for(const tool of tools)if(typeof tool.name==='string'&&tool.name.trim())names.set(tool.name,(names.get(tool.name)||0)+1);
   const violations:Violation[]=[]; const findings:{tool:string;severity:string;rule:string;reason:string}[]=[];
   for(const [i,tool] of tools.entries()){
     const name=typeof tool.name==='string'&&tool.name.trim()?tool.name:`Tool #${i+1}`;
     if(typeof tool.name!=='string'||!tool.name.trim()) violations.push({tool:name,path:`/tools/${i}/name`,rule:'MCP-TOOL-NAME',message:'A tool needs a non-empty name.'});
+    else if((names.get(name)||0)>1)violations.push({tool:name,path:`/tools/${i}/name`,rule:'MCP-TOOL-NAME-AMBIGUOUS',message:'Multiple observed definitions share this name; inspect scope and revision before pairing.'});
     for(const field of ['inputSchema','outputSchema'] as const){
       if(field==='inputSchema' && !tool.inputSchema){violations.push({tool:name,path:`/tools/${i}/inputSchema`,rule:'MCP-INPUT-SCHEMA',message:'inputSchema is required.'});continue;}
       if(tool[field]!==undefined) try { ajv.compile(tool[field] as object); } catch(e) { violations.push({tool:name,path:`/tools/${i}/${field}`,rule:'JSON-SCHEMA-2020-12',message:e instanceof Error?e.message:'Invalid JSON Schema'}); }
@@ -113,9 +115,9 @@ export function inspectTools(tools:Tool[]): {violations:Violation[]; findings:{t
 }
 export type ResultIssue={ordinal:number;tool:string;path:string;message:string};
 export function inspectResults(frames:Frame[],tools:Tool[]):ResultIssue[]{
- const issues:ResultIssue[]=[];const byName=new Map(tools.map(t=>[t.name,t]));
+ const issues:ResultIssue[]=[];const byName=new Map<string,Tool[]>();for(const t of tools)if(typeof t.name==='string'){const group=byName.get(t.name)||[];group.push(t);byName.set(t.name,group);}
  for(const frame of frames){if(frame.method!=='tools/call'||!frame.toolName||frame.status!=='ok')continue;
-  const schema=byName.get(frame.toolName)?.outputSchema;if(!schema)continue;
+  const matching=byName.get(frame.toolName)||[];if(matching.length>1){issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:'/result',message:'Output validation skipped: multiple observed definitions share this tool name.'});continue;}const schema=matching[0]?.outputSchema;if(!schema)continue;
   const result=record(record(frame.response).result);
   if(result.isError===true)continue;
   if(result.structuredContent===undefined){issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:'/result/structuredContent',message:'Declared outputSchema requires structuredContent.'});continue;}
@@ -123,22 +125,5 @@ export function inspectResults(frames:Frame[],tools:Tool[]):ResultIssue[]{
  }
  return issues;
 }
-export type Change={tool:string;kind:string;detail:string;breaking:boolean};
-export function compareSurfaces(before:Tool[],after:Tool[]):Change[]{
-  const a=new Map(before.map(t=>[t.name,t])); const b=new Map(after.map(t=>[t.name,t])); const changes:Change[]=[];
-  for(const [name,old] of a){if(!b.has(name)){changes.push({tool:name||'',kind:'removed',detail:'Tool removed',breaking:true});continue;}
-    const next=b.get(name)!;
-    for(const field of ['inputSchema','outputSchema'] as const){const left=record(old[field]),right=record(next[field]); const lp=record(left.properties),rp=record(right.properties);
-      for(const p of Object.keys(lp)) if(!(p in rp)) changes.push({tool:name||'',kind:'schema',detail:`${field}.${p} removed`,breaking:true});
-      for(const p of Object.keys(rp)) if(!(p in lp)) changes.push({tool:name||'',kind:'schema',detail:`${field}.${p} added`,breaking:false});
-      for(const p of Object.keys(rp)) if(p in lp && JSON.stringify(lp[p])!==JSON.stringify(rp[p])) changes.push({tool:name||'',kind:'schema',detail:`${field}.${p} changed: ${JSON.stringify(lp[p])} → ${JSON.stringify(rp[p])}`,breaking:true});
-      const lr=Array.isArray(left.required)?left.required:[],rr=Array.isArray(right.required)?right.required:[];
-      for(const p of rr) if(!lr.includes(p)) changes.push({tool:name||'',kind:'required',detail:`${field}.${p} became required`,breaking:true});
-      for(const p of lr) if(!rr.includes(p)) changes.push({tool:name||'',kind:'required',detail:`${field}.${p} no longer required`,breaking:false});
-    }
-    if(old.description!==next.description) changes.push({tool:name||'',kind:'description',detail:`${old.description||'(none)'} → ${next.description||'(none)'}`,breaking:false});
-    if(JSON.stringify(old.annotations||{})!==JSON.stringify(next.annotations||{})) changes.push({tool:name||'',kind:'annotations',detail:'Annotations changed',breaking:false});
-  }
-  for(const [name] of b) if(!a.has(name)) changes.push({tool:name||'',kind:'added',detail:'Tool added',breaking:false});
-  return changes;
-}
+export {compareSurfaces} from './surface.ts';
+export type {Change} from './surface.ts';

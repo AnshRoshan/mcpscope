@@ -1,37 +1,77 @@
 # MCPscope
 
-Local-only MCP assurance workbench. Combines the original MCPscope capture-analysis prototype with Blastmap's static configuration scanner. Inspect before rollout, then inspect captured observations; no MCP servers are ever started, replayed or contacted.
+A local-first workbench for reviewing Model Context Protocol (MCP) configurations and analyzing recorded JSON-RPC traffic. MCPscope combines capture analysis with the original Blastmap static configuration scanner in one offline interface and CLI.
 
-## Start
+**Nothing is executed or contacted.** Designed for a trusted, single-user machine and fictional or authorized sanitized inputs. No accounts, database, API keys, external fonts, analytics or cloud deployment required.
 
-Requirements: Node.js 24+ and Bun. Install dependencies, bundle the browser UI, start the loopback-only server:
+## What you can do
 
-    bun install --frozen-lockfile --ignore-scripts
-    bun run build
-    bun start
+| Workflow | Evidence |
+| --- | --- |
+| Static configuration review | Declared tool capabilities, credential reference names, heuristic findings, priorities and pinned configuration drift |
+| Captured traffic | Correlated requests and responses with invalid, unresolved and ambiguous IDs clearly identified |
+| Tool schemas and results | JSON Schema 2020-12 definition and retained structured-output checks; duplicate names are flagged |
+| Metrics | Recorded requests, matched and unresolved outcomes, observed durations, and sizes of retained redacted JSON |
+| Surface comparison | Pin snapshots and compare additions, removals, changed properties, root constraints and ambiguous names |
+| Reports | Preview and download redacted configuration and capture JSON; CLI can produce static HTML and compare report artifacts |
 
-Open **http://127.0.0.1:4317**. The UI has configuration review, traffic, tool schemas, metrics, snapshots/diffs, static capability findings, and export previews. To clear data, use the per-view clear controls or reload the browser. Nothing is retained by the application across reloads (browser memory only); exported files are explicitly saved by the user.
+## Quick start (source)
 
-## Workflow
+Requirements: Node.js 24+ and Bun. From the repository root:
 
-1. Paste or select a JSON configuration (200 KB maximum; MCP server object, up to 100 servers, graph limited to 1,000 declarations and 500 credential references). Rule matches are heuristic review priorities, never a safety certificate, proof of exploitation or approval.
-2. Review findings and credential reference names, optionally pin a baseline, rescan and compare. No command, arguments or endpoint is executed, installed or contacted.
-3. Import JSON-RPC 2.0 capture data (tools/list, tool arrays, JSONL up to 1 MiB/1,000 messages, tool count capped at 1,000); inspect request/response pairs and schema findings. Duration only if both source timestamps exist. The retained data is pattern-masked before schema checks, so masking can affect results. Compare current capture tool names against declarations in the configuration view (exact name match only, not authentication).
-4. Export only after reading the preview. Pattern-based masking is incomplete; arbitrary sensitive names, scopes, and nonstandard secret values may remain. Use synthetic or authorized sanitized inputs, not actual secrets. No website or remote endpoint is used.
-5. Optional command-line preflight: node tools/blastmap.mjs scan ./local-config.json --artifact ./reports/review.json, or node tools/blastmap.mjs diff ./reports/before.json ./reports/review.json (ensure target folder exists). CLI processes inputs as data and does not initiate network calls nor execute configured commands.
+```sh
+bun install --frozen-lockfile --ignore-scripts
+bun run build
+bun start
+```
 
-## Verification
+Open **http://127.0.0.1:4317**. If port 4317 is occupied, set the `PORT` environment variable to an unused local port before starting. The server binds only to `127.0.0.1`. Stop with Ctrl+C.
 
-    bun test
-    bun run typecheck
-    bun run build
-    node --test tests/server.test.mjs
-    bun run test:browser
+### Try it without a real MCP configuration
 
-The browser test uses an installed Chromium-family browser in a temporary isolated profile (set CHROME_PATH if Chrome or Edge is not in a standard location). It starts its own ephemeral loopback server, intercepts non-local page requests, and uses fictional configuration/capture inputs only. It exercises config baseline drift, capture/tool/schema analysis, exact-name comparison, surface snapshots, exact JSON export/download, inline import errors, limits, cancellation and reload; no browser download, provider credentials or MCP server process is required.
+1. In **Configuration review**, load the fictional example and select **Run static review**. Explore findings and pin a baseline.
+2. Select **Import capture → Load fictional example → Import capture**, then examine Traffic, Tools and Metrics. In Configuration review, compare the captured tool names against explicit declarations.
+3. Pin the tool surface, import a different sanitized surface, and select before/after snapshots in Diff. Structural changes are review indicators, not a formal proof of backward compatibility.
+4. Preview exports before downloading. Clearing the view or reloading removes application-held data from the tab; it does not securely erase device memory or previously exported files.
 
-Worker threads isolate input parsing and AJV validation from the serving process; CPU/time/memory and input caps are defensive resource controls, **not** an OS sandbox. Only fixed local UI assets and bounded same-origin requests from the loopback address are served. There is no database, no cloud account, no external font/analytics, no API key and no public serving mode. The localhost server is not user authentication: use a trusted single-user machine. Do not put it behind a public reverse proxy. Captures and configuration review results are held in application memory only; clearing a tab does not securely erase memory or browser-managed caches.
+### Prebuilt local folder (Node only)
 
-## Provenance
+Developers can create a portable folder from the frozen checkout:
 
-Derived from Ansh Roshan's existing generated MCPscope and Blastmap prototypes in the local AI_GENERATED archive. Original MCPscope license notice retained in LICENSE. Blastmap engine/CLI adapted from the same owner's local prototype; no third-party source archive or account-specific captured data imported. Dependencies retain their separate license terms. Initial integrated preview; no certification, production hardening or provider integration implied.
+```sh
+bun run package:local
+```
+
+The resulting `dist/mcpscope-local-0.1.0/` includes the bundled browser and review worker, local server, CLI, license/third-party notices and SHA-256 file manifest. Copy or extract that folder on a machine with Node.js 24+, then run `node server.mjs` from it. No Bun or `npm install` required to use a prebuilt folder. Packaging refuses existing output directories; use `bun run build:standalone` and `node scripts/package-standalone.mjs --out NEW_DIRECTORY` for another package. Hashes verify file integrity, not authenticity or code signing.
+
+## CLI static preflight
+
+```sh
+node tools/blastmap.mjs scan ./fixture-config.json --artifact ./review.json --out ./review.html
+node tools/blastmap.mjs diff ./before.json ./review.json
+node tools/blastmap.mjs report ./review.json ./rendered.html
+node tools/blastmap.mjs scan ./fixture-config.json --fail-on high
+```
+
+Use new output filenames; existing files are not overwritten. `--fail-on` is a static heuristic gate: exit 0 if no matching severity on complete coverage, 1 on invalid input/operation, 2 when the threshold is reached, 3 when truncated coverage makes the threshold inconclusive. Diff requires matching rules and schema versions; removed fingerprints do not prove remediation. CLI reports and the browser are entirely local.
+
+## Limits and trust boundary
+
+- Configuration: JSON up to 200 KB, 100 servers, 200 tools per server, 1,000 declarations, 500 credential references and findings. Rules are heuristic review priorities, not a probability of harm.
+- Capture: JSON-RPC 2.0 object/array, tools/list response, tool array or JSONL up to 1 MiB / 1,000 messages plus an overall tool cap. 10 captures, 50 snapshots and 8 MiB total retained workspace. Correlation without directional/session evidence is conservative; unresolved and ambiguous IDs are not called successful. Durations require both usable source timestamps. Payload sizes are UTF-8 bytes of the retained JSON, not network byte counts. Matched-response means exclude missing responses.
+- Automatic masking detects recognized credential patterns and names only. Static scopes, labels and arbitrary nonstandard secrets can remain. Schema checks operate on retained masked data and may differ from checks of the original. Export previews show the actual download; inspect all fields before sharing.
+- Worker thread CPU/time/memory and input caps are resource controls, not an OS sandbox. Loopback/Host/origin checks, rate of one active review, bounded body deadline and worker processing deadline guard local review. This server is not authenticated multi-tenant hosting; do not expose it via reverse proxy, tunnel, or a public bind address. It cannot establish authorization, execute or replay MCP commands, probe endpoints, or certify safety.
+- No application persistence: configuration and capture reports live in tab memory until cleared or the tab closes. Downloads are retained on disk by the user.
+
+## Development and verification
+
+```sh
+bun install --frozen-lockfile --ignore-scripts
+bun run verify
+```
+
+The full gate runs unit tests, TypeScript, both production bundles, actual local HTTP boundary and worker checks, offline CLI checks, isolated Node-only package verification and real Chromium acceptance. Set `CHROME_PATH` to an already-installed Chromium-family browser if necessary; the tests do not download a browser, use real data, or contact configured MCP servers. Windows local acceptance includes desktop and compact mobile viewports, sample workflows, export equality and clearing, stale file reads, request limits, schema checks, and absence of outbound page requests. Other operating systems have not been independently verified for this preview.
+
+## Provenance and license
+
+Combines the original MCPscope and Blastmap prototypes. Original project MIT notice retained in [LICENSE](LICENSE); dependency licenses remain separate and are included in the prebuilt package. No third-party source archive or account-specific captured data was imported. This is a local review preview, not a security certification or production remote service.

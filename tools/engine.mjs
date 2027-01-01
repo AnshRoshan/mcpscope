@@ -24,8 +24,8 @@ export function scan(input){
   const s=servers[serverName]; if(!s || typeof s!=='object' || Array.isArray(s)) throw Error('Invalid server declaration');
   const name=clean(serverName); const tools=Array.isArray(s.tools)?s.tools:[];
   if(tools.length>200) throw Error('Too many tools (limit 200 per server)');
-  const add=(tool,verb,scope,origin,annotation)=>{const resource=`${name}/${clean(tool)}`; const safeScope=clean(scope); const id=hash(`${resource}|${verb}|${safeScope}`); triples.push({id,subject:'agent',action:verb,resource,scope:safeScope,origin,annotation:annotation===true?'readOnlyHint:true':undefined});};
-  for(const t of tools){if(typeof t?.name!=='string') continue; add(t.name,action(t.name),typeof t.scope==='string'?t.scope:'*','declared',t.annotations?.readOnlyHint);}
+  const add=(tool,verb,scope,origin,annotation,explicitTool=false)=>{const resource=`${name}/${clean(tool)}`; const safeScope=clean(scope); const id=hash(`${resource}|${verb}|${safeScope}`); triples.push({id,subject:'agent',action:verb,resource,scope:safeScope,origin,...(explicitTool&&tool&&clean(tool)===tool?{toolName:tool}:{}),annotation:annotation===true?'readOnlyHint:true':undefined});};
+  for(const t of tools){if(typeof t?.name!=='string') continue; add(t.name,action(t.name),typeof t.scope==='string'?t.scope:'*','declared',t.annotations?.readOnlyHint,true);}
   if(!tools.length){ inferred++; add('server_capability','unknown','*','inferred'); }
   const env=s.env && typeof s.env==='object'?Object.keys(s.env):[];
   for(const key of env){refs.push({server:name,name:clean(key),kind:/TOKEN|KEY|SECRET|PASSWORD|AUTH/i.test(key)?'credential':'environment',lifetime:'unknown'});}

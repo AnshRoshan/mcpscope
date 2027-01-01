@@ -29,3 +29,12 @@ test('shared masking removes recognized authorization and URI credentials from s
  assert.ok(!JSON.stringify(make(basic)).includes(basic));
  assert.ok(!JSON.stringify(make('https://fixture:SYNTHETIC_STATIC_URI@fixture.invalid')).includes('SYNTHETIC_STATIC_URI'));
 });
+
+
+test('cross-check preserves full explicit name and omits masked or truncated identities',()=>{
+ const token=['gho','SYNTHETIC_TOOL_NAME_123456789'].join('_');
+ const report=scan({mcpServers:{fixture:{tools:[{name:'group/lookup'},{name:token},{name:'x'.repeat(161)}]}}});
+ assert.equal(report.triples[0].toolName,'group/lookup');
+ assert.equal(report.triples[1].toolName,undefined);assert.equal(report.triples[2].toolName,undefined);
+ assert.ok(!JSON.stringify(report).includes(token));
+});

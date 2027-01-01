@@ -137,3 +137,11 @@ test('unsafe numeric identifiers are never paired after JSON number rounding',()
  assert.ok(parsed.frames.every(f=>f.response===null));
  assert.equal(parsed.anomalies.length,4);
 });
+
+
+test('duplicate observed tool definitions cannot silently select the last output schema',()=>{
+ const tools=[{name:'fixture',inputSchema:{type:'object'},outputSchema:{type:'object',properties:{x:{type:'string'}}}},{name:'fixture',inputSchema:{type:'object'},outputSchema:{type:'object',properties:{x:{type:'integer'}}}}];
+ assert.ok(inspectTools(tools).violations.some(v=>v.rule==='MCP-TOOL-NAME-AMBIGUOUS'));
+ const {frames}=parseCapture(JSON.stringify([{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'fixture'}},{jsonrpc:'2.0',id:1,result:{structuredContent:{x:1}}}]));
+ const issues=inspectResults(frames,tools);assert.equal(issues.length,1);assert.match(issues[0].message,/multiple observed definitions/);
+});

@@ -1,0 +1,11 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {compareSurfaces} from '../src/lib/surface';
+import type {Tool} from '../src/lib/analysis';
+const tool=(inputSchema:unknown):Tool=>({name:'fictional_lookup',inputSchema});
+test('schema key order alone is not drift',()=>assert.deepEqual(compareSurfaces([tool({type:'object',properties:{x:{type:'string',minLength:1}},required:['x']})],[tool({required:['x'],properties:{x:{minLength:1,type:'string'}},type:'object'})]),[]));
+test('root-only type and additionalProperties mutations are surfaced',()=>assert.ok(compareSurfaces([tool({type:'object',additionalProperties:true})],[tool({type:'object',additionalProperties:false})]).some(c=>c.breaking&&c.detail.includes('root constraints'))));
+test('nested root combinators and boolean schema change are surfaced',()=>{assert.ok(compareSurfaces([tool({allOf:[{type:'object'}]})],[tool({allOf:[{type:'string'}]})]).some(c=>c.breaking));assert.ok(compareSurfaces([tool(true)],[tool(false)]).some(c=>c.breaking));});
+test('duplicate name is ambiguous rather than last-definition wins',()=>assert.ok(compareSurfaces([tool({type:'string'}),tool({type:'object'})],[tool({type:'object'})]).some(c=>c.kind==='ambiguous'&&c.breaking)));
+test('own property names cannot disappear into prototype inheritance',()=>assert.ok(compareSurfaces([tool({properties:{}})],[tool({properties:{constructor:{type:'string'}}})]).some(c=>c.detail.includes('constructor added'))));
+test('required and tool removal remain visible',()=>{const a=[tool({type:'object',properties:{x:{type:'string'}}}),{name:'gone',inputSchema:{type:'object'}}];const b=[tool({type:'object',properties:{x:{type:'string'}},required:['x']})];const changes=compareSurfaces(a,b);assert.ok(changes.some(c=>c.detail==='inputSchema.x became required'));assert.ok(changes.some(c=>c.tool==='gone'&&c.breaking));});

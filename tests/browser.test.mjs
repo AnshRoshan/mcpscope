@@ -189,6 +189,56 @@ test('integrated browser journey: static preflight, recorded evidence, export, a
   await visible(page.getByText('No captures imported',{exact:true}));
   assert.equal(await editor.inputValue(),'');
   assert.equal(await page.getByRole('heading',{name:'Review results'}).count(),0);
+  // A returning user can try a consent-free fictional example without a real MCP server.
+  await page.getByRole('button',{name:'Load fictional example',exact:true}).click();
+  assert.match(await editor.inputValue(),/example_workspace/);
+  await page.getByRole('button',{name:'Run static review'}).click();
+  await visible(page.getByRole('heading',{name:'Review results'}));
+  await page.locator('.top-actions button').click();
+  await fileModal.getByRole('button',{name:'Load fictional example'}).click();
+  assert.equal(await fileModal.locator('#capture-name').inputValue(),'Fictional example');
+  await fileModal.getByRole('button',{name:'Import capture',exact:true}).click();
+  await fileModal.waitFor({state:'hidden'});
+  await visible(page.getByRole('heading',{name:'Traffic',exact:true}));
+  await nav('Metrics').click();
+  assert.match(await visible(page.locator('.data-table')),/UNRESOLVED/);
+  assert.match(await visible(page.locator('.data-table')),/unexpected_lookup/);
+  await nav('Traffic').click();
+  await page.getByRole('button',{name:'Preview export'}).click();
+  const sampleExport=JSON.parse(await visible(exportModal.locator('.export-preview')));
+  assert.ok(sampleExport.inspection&&Array.isArray(sampleExport.resultIssues));
+  assert.ok(sampleExport.metrics.some(m=>m.tool==='unexpected_lookup'&&m.matched===0&&m.meanOut===null));
+  await exportModal.getByRole('button',{name:'Close export'}).click();
+
+  // A stale asynchronous file read must not overwrite a newer pasted draft.
+  await page.evaluate(()=>{const original=File.prototype.text;File.prototype.text=async function(){if(this.name.startsWith('slow-fixture'))await new Promise(r=>setTimeout(r,250));return original.call(this);};});
+  await nav('Config review').click();
+  await page.getByLabel('Choose configuration JSON').setInputFiles({name:'slow-fixture.json',mimeType:'application/json',buffer:Buffer.from('{"stale":true}')});
+  await editor.fill(JSON.stringify(reducedConfig));
+  await page.waitForTimeout(400);
+  assert.equal(await editor.inputValue(),JSON.stringify(reducedConfig),'older configuration file must not overwrite newer paste');
+  await page.locator('.top-actions button').click();
+  await fileModal.locator('#capture-file').setInputFiles({name:'slow-fixture.jsonl',mimeType:'application/json',buffer:Buffer.from('{"stale":true}')});
+  await fileModal.locator('#capture-text').fill('{"tools":[]}');
+  await page.waitForTimeout(400);
+  assert.equal(await fileModal.locator('#capture-text').inputValue(),'{"tools":[]}','older capture file must not overwrite newer draft');
+  await fileModal.getByRole('button',{name:'Cancel'}).click();
+
+  // The local workflow remains usable at mobile widths without page-wide clipping.
+  for(const width of [390,360]){
+   await page.setViewportSize({width,height:844});
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'configuration page must fit viewport');
+   await page.getByRole('button',{name:'Open navigation'}).click();
+   await nav('Traffic').click();
+   await visible(page.getByRole('heading',{name:'Traffic',exact:true}));
+   await page.locator('.sidebar').waitFor({state:'hidden'});
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'traffic table must scroll internally');
+   await page.locator('.top-actions button').click();
+   assert.ok(await page.evaluate(()=>document.querySelector('.import-modal').getBoundingClientRect().width<=innerWidth));
+   await fileModal.getByRole('button',{name:'Cancel'}).click();
+   await page.getByRole('button',{name:'Open navigation'}).click();
+   await nav('Config review').click();
+  }
   assert.deepEqual(await page.evaluate(()=>[localStorage.length,sessionStorage.length]),[0,0]);
   assert.deepEqual(await context.cookies(),[]);
   assert.deepEqual(blocked,[],'browser attempted an outbound page request');
