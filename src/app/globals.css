@@ -7,3 +7,11 @@
 .config-grid .panel-note{margin:9px 0 13px}.finding .severity.medium{background:#53412e;color:#f4cb8d}.finding .severity.low{background:#304553;color:#a8d0df}.config-preview{max-height:350px;overflow:auto}
 @media(max-width:850px){.config-grid{grid-template-columns:1fr}}
 .config-file{width:170px;max-width:100%;color:var(--muted)}
+.import-error{margin-bottom:14px;padding:9px 10px;border:1px solid #74464c;border-radius:4px}.import-error>span{flex:1}
+
+.field-head{flex-wrap:wrap;gap:8px}.main-content,.workspace,.config-grid>.panel,.config-grid>.content-panel{min-width:0}.config-grid .panel-note,.panel ul,.finding code{overflow-wrap:anywhere}.config-actions .button{max-width:100%}.config-actions .config-file{width:min(165px,100%)}
+@media(max-width:420px){.field-head{justify-content:flex-start}.modal-foot{flex-wrap:wrap}.config-actions .button{white-space:normal}.top-actions .button{font-size:11px}.heading-title{flex-wrap:wrap}.summary-strip{overflow-x:auto}.summary-strip>div{flex:1 0 74px}}
+
+/* Compact local review layout: results are important, not unused editor space. */
+.config-grid{align-items:start}.config-editor.compact-editor{min-height:90px;height:100px}.config-file-label{position:relative;cursor:pointer}.config-file-label:focus-within{outline:2px solid var(--blue);outline-offset:2px}.config-file-label .config-file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip-path:inset(50%)}.panel-note,.finding p,.setting-row,.input-hint{font-size:12px}.panel h2,.finding strong{font-size:13px}.config-results .summary-strip>div{flex:1}.config-grid>.panel{height:auto}
+@media(max-width:680px){.sidebar:not(.show){visibility:hidden;pointer-events:none}.sidebar.show{visibility:visible}.config-results .summary-strip>div{flex:1 0 74px}.modal-head,.modal-body{padding-left:14px;padding-right:14px}.finding{gap:10px}.finding code{flex-basis:100%;padding-left:62px}.field-head .text-button{padding:5px 0}}

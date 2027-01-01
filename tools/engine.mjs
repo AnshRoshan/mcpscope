@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import {redactText} from '../src/lib/redaction.mjs';
 export const VERSION='1.0.0';
 export const rules=[
  ['injection-write','Untrusted content to write-capable tool','LLM01','Tool misuse','high','Require human approval for the sink or remove its access to untrusted content.'],
@@ -11,7 +12,7 @@ export const rules=[
  ['remote-transport','Remote server with unverified authorization','LLM03','Supply chain','medium','Verify authentication and transport policy before rollout.']
 ];
 const hash=s=>createHash('sha256').update(s).digest('hex').slice(0,16);
-const clean=s=>String(s).replace(/(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{10,}|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_.-]+|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)|(?:postgres(?:ql)?|mongodb|https?):\/\/[^\s@]+@[^\s]+)/g,'[REDACTED]').slice(0,160);
+const clean=s=>redactText(s).slice(0,160);
 const action=name=> /^(delete|remove|drop|destroy|transfer|execute|run_shell)/i.test(name)?'delete':/^(send|post|publish|push|upload|email)/i.test(name)?'send':/^(create|update|write|edit|set|put|add)/i.test(name)?'write':/^(read|get|list|search|fetch|browse|query|inspect)/i.test(name)?'read':'unknown';
 export function scan(input){
  if(!input || typeof input!=='object' || Array.isArray(input)) throw Error('Unsupported configuration: expected an MCP JSON object');
@@ -23,8 +24,8 @@ export function scan(input){
   const s=servers[serverName]; if(!s || typeof s!=='object' || Array.isArray(s)) throw Error('Invalid server declaration');
   const name=clean(serverName); const tools=Array.isArray(s.tools)?s.tools:[];
   if(tools.length>200) throw Error('Too many tools (limit 200 per server)');
-  const add=(tool,verb,scope,origin,annotation)=>{const resource=`${name}/${clean(tool)}`; const id=hash(`${resource}|${verb}|${scope}`); triples.push({id,subject:'agent',action:verb,resource,scope:clean(scope),origin,annotation:annotation===true?'readOnlyHint:true':undefined});};
-  for(const t of tools){if(typeof t?.name!=='string') continue; add(t.name,action(t.name),typeof t.scope==='string'?t.scope:'*','declared',t.annotations?.readOnlyHint);}
+  const add=(tool,verb,scope,origin,annotation,explicitTool=false)=>{const resource=`${name}/${clean(tool)}`; const safeScope=clean(scope); const id=hash(`${resource}|${verb}|${safeScope}`); triples.push({id,subject:'agent',action:verb,resource,scope:safeScope,origin,...(explicitTool&&tool&&clean(tool)===tool?{toolName:tool}:{}),annotation:annotation===true?'readOnlyHint:true':undefined});};
+  for(const t of tools){if(typeof t?.name!=='string') continue; add(t.name,action(t.name),typeof t.scope==='string'?t.scope:'*','declared',t.annotations?.readOnlyHint,true);}
   if(!tools.length){ inferred++; add('server_capability','unknown','*','inferred'); }
   const env=s.env && typeof s.env==='object'?Object.keys(s.env):[];
   for(const key of env){refs.push({server:name,name:clean(key),kind:/TOKEN|KEY|SECRET|PASSWORD|AUTH/i.test(key)?'credential':'environment',lifetime:'unknown'});}

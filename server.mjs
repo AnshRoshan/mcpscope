@@ -3,37 +3,113 @@ import {readFile} from 'node:fs/promises';
 import {Worker} from 'node:worker_threads';
 const host='127.0.0.1';
 const defaultPort=4317;
+const BODY_TIMEOUT_MS=10000;
+const WORKER_TIMEOUT_MS=5000;
 const headers={'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Cache-Control':'no-store','Cross-Origin-Resource-Policy':'same-origin'};
 const assets=new Map([['/', ['index.html','text/html; charset=utf-8']],['/app.js',['dist/main.js','text/javascript; charset=utf-8']],['/app.css',['src/app/globals.css','text/css; charset=utf-8']]]);
-function json(res,status,value){res.writeHead(status,{...headers,'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(value));}
-async function read(req,limit){const parts=[];let bytes=0;for await(const chunk of req){bytes+=chunk.length;if(bytes>limit)throw Error('Request exceeds byte limit.');parts.push(chunk);}return Buffer.concat(parts).toString('utf8');}
-function isolated(kind,body){
- return new Promise(resolve=>{
-  const worker=new Worker(new URL('./review-worker.mjs',import.meta.url),{workerData:{kind,body},env:{},resourceLimits:{maxOldGenerationSizeMb:128,maxYoungGenerationSizeMb:32,stackSizeMb:4}});
-  let done=false;const finish=v=>{if(done)return;done=true;clearTimeout(timer);void worker.terminate();resolve(v);};
-  const timer=setTimeout(()=>finish({ok:false,error:'Review exceeded the processing time limit. Split the input and retry.'}),5000);
-  worker.on('message',finish);worker.on('error',()=>finish({ok:false,error:'Review exceeded safe limits or could not be completed.'}));worker.on('exit',()=>finish({ok:false,error:'Review process ended before producing a result.'}));
+function singleHeader(req,name){
+ const values=req.headersDistinct[name];
+ return values?.length===1?values[0]:undefined;
+}
+function json(res,status,value,close=false){
+ if(res.destroyed||res.writableEnded||res.headersSent)return;
+ res.writeHead(status,{...headers,'Content-Type':'application/json; charset=utf-8',...(close?{'Connection':'close'}:{})});
+ res.end(JSON.stringify(value));
+}
+class BodyReadError extends Error {
+ constructor(status,message){super(message);this.status=status;}
+}
+function read(req,limit,deadlineMs){
+ return new Promise((resolve,reject)=>{
+  if(req.destroyed)return reject(new BodyReadError(null,'Request aborted.'));
+  let bytes=0,parts=[],done=false;
+  const finish=(error,body)=>{
+   if(done)return;done=true;clearTimeout(timer);
+   req.off('data',onData);req.off('end',onEnd);req.off('aborted',onAborted);
+   parts=[];
+   if(error){req.pause();reject(error);}else resolve(body);
+  };
+  const onData=chunk=>{
+   bytes+=chunk.length;
+   if(bytes>limit){finish(new BodyReadError(413,'Request exceeds byte limit.'));return;}
+   parts.push(chunk);
+  };
+  const onEnd=()=>{
+   try{finish(null,new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(parts,bytes)));}
+   catch{finish(new BodyReadError(400,'Request body is not valid UTF-8.'));}
+  };
+  const onAborted=()=>finish(new BodyReadError(null,'Request aborted.'));
+  // Keep this listener until close; an aborted stream may emit error after aborted.
+  const onError=()=>finish(new BodyReadError(req.aborted?null:400,'Request body could not be read.'));
+  const onClose=()=>{if(!done)onAborted();req.off('error',onError);};
+  // An application deadline releases the single review admission slot independently of Node's periodic socket checks.
+  const timer=setTimeout(()=>finish(new BodyReadError(408,'Request body deadline exceeded.')),deadlineMs);
+  req.on('error',onError);req.once('close',onClose);req.once('aborted',onAborted);req.once('end',onEnd);req.on('data',onData);
  });
 }
-export async function start(port=defaultPort){
- let active=false;const server=createServer(async(req,res)=>{
+function isolated(kind,body,signal,deadlineMs){
+ if(signal.aborted)return Promise.resolve({ok:false,aborted:true});
+ return new Promise(resolve=>{
+  const internalError={ok:false,status:500,error:'Review exceeded safe limits or could not be completed.'};
+  let worker;
+  try{worker=new Worker(new URL('./review-worker.mjs',import.meta.url),{workerData:{kind,body},env:{},resourceLimits:{maxOldGenerationSizeMb:128,maxYoungGenerationSizeMb:32,stackSizeMb:4}});}
+  catch{resolve(internalError);return;}
+  let done=false;
+  const finish=async value=>{
+   if(done)return;done=true;clearTimeout(timer);signal.removeEventListener('abort',cancel);
+   // Release the review slot only after its worker has terminated, including disconnect and timeout paths.
+   try{await worker.terminate();}catch{/* worker may already have exited */}
+   resolve(value);
+  };
+  const cancel=()=>{void finish({ok:false,aborted:true});};
+  const timer=setTimeout(()=>{void finish({ok:false,status:504,error:'Review exceeded the processing time limit. Split the input and retry.'});},deadlineMs);
+  worker.on('message',value=>{
+   if(value?.ok===true&&Object.hasOwn(value,'data'))void finish(value);
+   else if(value?.ok===false&&typeof value.error==='string')void finish({ok:false,status:400,error:value.error});
+   else void finish(internalError);
+  });
+  worker.on('error',()=>{void finish(internalError);});
+  worker.on('exit',()=>{void finish({ok:false,status:500,error:'Review process ended before producing a result.'});});
+  signal.addEventListener('abort',cancel,{once:true});if(signal.aborted)cancel();
+ });
+}
+function checkedDeadline(value,max){
+ if(!Number.isInteger(value)||value<1||value>max)throw Error('Invalid review deadline.');
+ return value;
+}
+export async function start(port=defaultPort,{bodyTimeoutMs=BODY_TIMEOUT_MS,workerTimeoutMs=WORKER_TIMEOUT_MS}={}){
+ // A caller may shorten deadlines for an isolated acceptance test; never extend the production maxima.
+ checkedDeadline(bodyTimeoutMs,BODY_TIMEOUT_MS);checkedDeadline(workerTimeoutMs,WORKER_TIMEOUT_MS);
+ let active=false;
+ const server=createServer({requestTimeout:BODY_TIMEOUT_MS,headersTimeout:5000,connectionsCheckingInterval:1000},async(req,res)=>{
   const authority=host+':'+server.address().port;
-  if(req.headers.host!==authority)return json(res,403,{error:'Only the local loopback address is allowed.'});
+  if(singleHeader(req,'host')!==authority)return json(res,403,{error:'Only the local loopback address is allowed.'},true);
   const url=req.url;
   if(req.method==='GET'&&assets.has(url)){
-   try{const [path,mime]=assets.get(url);const data=await readFile(new URL('./'+path,import.meta.url));res.writeHead(200,{...headers,'Content-Type':mime});res.end(data);}catch{json(res,503,{error:'Application assets not built. Run bun run build.'});}return;
+   try{
+    const [path,mime]=assets.get(url);const data=await readFile(new URL('./'+path,import.meta.url));
+    if(!res.destroyed){res.writeHead(200,{...headers,'Content-Type':mime});res.end(data);}
+   }catch{json(res,503,{error:'Application assets not built. Run bun run build.'});}return;
   }
   if(req.method==='GET'&&url==='/api/health')return json(res,200,{status:'ok',mode:'loopback-only'});
-  if(req.method!=='POST'||!['/api/config-review','/api/capture'].includes(url))return json(res,404,{error:'Not found.'});
-  if(req.headers.origin!=='http://'+authority||req.headers['content-type']?.split(';')[0]!=='application/json')return json(res,403,{error:'Only same-origin JSON review requests are allowed.'});
-  if(active)return json(res,429,{error:'A review is already running. Retry shortly.'});
+  if(req.method!=='POST'||!['/api/config-review','/api/capture'].includes(url))return json(res,404,{error:'Not found.'},true);
+  const contentType=singleHeader(req,'content-type')?.split(';')[0].trim().toLowerCase();
+  if(singleHeader(req,'origin')!=='http://'+authority||contentType!=='application/json')return json(res,403,{error:'Only same-origin JSON review requests are allowed.'},true);
+  if(active)return json(res,429,{error:'A review is already running. Retry shortly.'},true);
   active=true;
-  try{const kind=url==='/api/config-review'?'config':'capture';const limit=kind==='config'?200000:2*1024*1024;
-   if(Number(req.headers['content-length'])>limit){req.resume();return json(res,413,{error:'Request exceeds byte limit.'});}
-   const body=await read(req,limit);const result=await isolated(kind,body);return result.ok?json(res,200,result.data):json(res,400,{error:result.error});
-  }catch{return json(res,413,{error:'Request exceeds review limits.'});}finally{active=false;}
+  const controller=new AbortController();const onClose=()=>{if(!res.writableEnded)controller.abort();};res.once('close',onClose);
+  try{
+   const kind=url==='/api/config-review'?'config':'capture';const limit=kind==='config'?200000:2*1024*1024;
+   if(Number(req.headers['content-length'])>limit)return json(res,413,{error:'Request exceeds byte limit.'},true);
+   const body=await read(req,limit,bodyTimeoutMs);
+   const result=await isolated(kind,body,controller.signal,workerTimeoutMs);
+   if(result.aborted)return;
+   return result.ok?json(res,200,result.data):json(res,result.status??400,{error:result.error});
+  }catch(error){
+   if(error instanceof BodyReadError){if(error.status!==null)return json(res,error.status,{error:error.message},true);return;}
+   return json(res,500,{error:'Review could not be completed.'},true);
+  }finally{res.off('close',onClose);active=false;}
  });
- server.requestTimeout=10000;server.headersTimeout=5000;
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,host,resolve);});return server;
 }
 if(process.argv[1]&&new URL(import.meta.url).pathname.toLowerCase().endsWith('server.mjs')&&process.argv[1].replace(/\\/g,'/').endsWith('/server.mjs')){
