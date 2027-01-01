@@ -182,8 +182,11 @@ export function inspectTools(tools:Tool[]): {violations:Violation[]; findings:{t
 export type ResultIssue={ordinal:number;tool:string;path:string;message:string};
 export function inspectResults(frames:Frame[],tools:Tool[]):ResultIssue[]{
  const ajv=reviewValidator();
- const issues:ResultIssue[]=[];const byName=new Map<string,Tool[]>();for(const t of tools)if(typeof t.name==='string'){const group=byName.get(t.name)||[];group.push(t);byName.set(t.name,group);}
+ const issues:ResultIssue[]=[];const byName=new Map<string,Tool[]>();for(const t of tools)if(typeof t.name==='string'&&!t.name.includes('[REDACTED]')){const group=byName.get(t.name)||[];group.push(t);byName.set(t.name,group);}
  for(const frame of frames){if(frame.method!=='tools/call'||!frame.toolName||frame.status!=='ok')continue;
+  // Different raw names may mask to the same label; literal placeholder names
+  // cannot be distinguished either. Never use either as a schema identity.
+  if(frame.toolName.includes('[REDACTED]')){issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:'/result',message:'Output validation skipped: masked tool name cannot be attributed to a schema.'});continue;}
   const matching=byName.get(frame.toolName)||[];if(matching.length>1){issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:'/result',message:'Output validation skipped: multiple observed definitions share this tool name.'});continue;}const schema=matching[0]?.outputSchema;if(schema===undefined)continue;
   const result=record(record(frame.response).result);
   if(result.isError===true)continue;
