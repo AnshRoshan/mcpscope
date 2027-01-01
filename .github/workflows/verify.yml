@@ -119,5 +119,8 @@ jobs:
       - name: Saved review baseline interface
         run: node --test tests/config-baseline.browser.test.mjs
 
+      - name: Scoped recording visual layout
+        run: node --test tests/mcporter-visual.browser.test.mjs
+
       - name: Verify tracked files are unchanged
         run: git diff --exit-code
