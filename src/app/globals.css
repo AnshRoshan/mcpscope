@@ -15,3 +15,12 @@
 /* Compact local review layout: results are important, not unused editor space. */
 .config-grid{align-items:start}.config-editor.compact-editor{min-height:90px;height:100px}.config-file-label{position:relative;cursor:pointer}.config-file-label:focus-within{outline:2px solid var(--blue);outline-offset:2px}.config-file-label .config-file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip-path:inset(50%)}.panel-note,.finding p,.setting-row,.input-hint{font-size:12px}.panel h2,.finding strong{font-size:13px}.config-results .summary-strip>div{flex:1}.config-grid>.panel{height:auto}
 @media(max-width:680px){.sidebar:not(.show){visibility:hidden;pointer-events:none}.sidebar.show{visibility:visible}.config-results .summary-strip>div{flex:1 0 74px}.modal-head,.modal-body{padding-left:14px;padding-right:14px}.finding{gap:10px}.finding code{flex-basis:100%;padding-left:62px}.field-head .text-button{padding:5px 0}}
+
+/* Native dialogs retain the existing full-viewport overlays, with true modal focus semantics. */
+dialog.modal-backdrop,dialog.drawer-backdrop{margin:0;border:0;width:100%;height:100%;max-width:none;max-height:none;color:var(--text)}
+dialog.drawer-backdrop{padding:0}
+dialog:not([open]){display:none}
+dialog.modal-backdrop::backdrop,dialog.drawer-backdrop::backdrop{background:transparent}
+.file-label{position:relative}
+.file-label:focus-within,.search-wrap:focus-within,.export-preview:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.field-head .file-label input{display:block;position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip-path:inset(50%)}

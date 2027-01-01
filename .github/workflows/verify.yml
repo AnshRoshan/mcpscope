@@ -1,0 +1,90 @@
+name: Verify local workbench
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            chrome: /usr/bin/google-chrome
+          - os: windows-2025
+            chrome: 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+          - os: macos-15
+            chrome: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+    env:
+      CHROME_PATH: ${{ matrix.chrome }}
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24.21.0'
+          package-manager-cache: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: '1.4.5'
+          no-cache: true
+
+      - name: Show toolchain
+        run: |
+          node --version
+          bun --version
+
+      - name: Install frozen dependencies without lifecycle scripts
+        run: bun --no-env-file install --frozen-lockfile --ignore-scripts --registry https://registry.npmjs.org/
+
+      - name: Unit tests
+        run: bun run test
+
+      - name: Type check
+        run: bun run typecheck
+
+      - name: Build browser and worker bundles
+        run: bun run build:standalone
+
+      - name: Local HTTP and worker boundary tests
+        run: bun run test:http
+
+      - name: Offline CLI tests
+        run: bun run test:cli
+
+      - name: Standalone Node-only package verification
+        run: node --test tests/standalone.test.mjs
+
+      # Browser test must pass against real Chromium. Do not silently skip
+      # or download a browser through the test; use the runner's installed Chrome.
+      - name: Verify runner's Chrome
+        run: node -e "if (!require('node:fs').existsSync(process.env.CHROME_PATH)) throw Error('Runner Chrome missing at configured CHROME_PATH'); console.log('Chrome executable found')"
+
+      - name: Local Chromium acceptance
+        run: node --test tests/browser.test.mjs
+
+      - name: Chromium keyboard accessibility
+        run: node --test tests/modal-accessibility.test.mjs
+
+      - name: Configuration review accessibility
+        run: node --test tests/config-accessibility.test.mjs
+
+      - name: Verify tracked files are unchanged
+        run: git diff --exit-code

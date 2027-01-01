@@ -15,7 +15,23 @@ A local-first workbench for reviewing Model Context Protocol (MCP) configuration
 | Surface comparison | Pin snapshots and compare additions, removals, changed properties, root constraints and ambiguous names |
 | Reports | Preview and download redacted configuration and capture JSON; CLI can produce static HTML and compare report artifacts |
 
-## Quick start (source)
+## Quick start (portable preview)
+
+**[Download MCPscope v0.1.0-preview.1](https://github.com/AnshRoshan/mcpscope/releases/download/v0.1.0-preview.1/MCPscope-v0.1.0-rc1.zip)** (218 KB).
+
+1. Install [Node.js 24 or newer](https://nodejs.org/) if needed.
+2. Extract the named portable ZIP into a new folder. The automatically generated GitHub “Source code” ZIP is not the runnable package.
+3. Open a terminal in the extracted folder containing `server.mjs` and run:
+
+   ```sh
+   node server.mjs
+   ```
+
+4. Open **http://127.0.0.1:4317** and load the fictional configuration example. Stop the server with Ctrl+C.
+
+No Bun, npm install, database, API keys or accounts are required for the portable preview. The exact published ZIP was verified on Windows and Linux x86-64; macOS runtime is not yet verified. The [release page](https://github.com/AnshRoshan/mcpscope/releases/tag/v0.1.0-preview.1) includes the asset SHA-256 for integrity verification.
+
+## Quick start (build from source)
 
 Requirements: Node.js 24+ and Bun. From the repository root:
 
@@ -55,6 +71,8 @@ node tools/blastmap.mjs scan ./fixture-config.json --fail-on high
 
 Use new output filenames; existing files are not overwritten. `--fail-on` is a static heuristic gate: exit 0 if no matching severity on complete coverage, 1 on invalid input/operation, 2 when the threshold is reached, 3 when truncated coverage makes the threshold inconclusive. Diff requires matching rules and schema versions; removed fingerprints do not prove remediation. CLI reports and the browser are entirely local.
 
+For three hands-on fictional exercises, see the [Quickstart guide](docs/quickstart.md). For coverage, evidence and metric denominators, see [Interpreting reports](docs/report-interpretation.md).
+
 ## Limits and trust boundary
 
 - Configuration: JSON up to 200 KB, 100 servers, 200 tools per server, 1,000 declarations, 500 credential references and findings. Rules are heuristic review priorities, not a probability of harm.
@@ -70,7 +88,7 @@ bun install --frozen-lockfile --ignore-scripts
 bun run verify
 ```
 
-The full gate runs unit tests, TypeScript, both production bundles, actual local HTTP boundary and worker checks, offline CLI checks, isolated Node-only package verification and real Chromium acceptance. Set `CHROME_PATH` to an already-installed Chromium-family browser if necessary; the tests do not download a browser, use real data, or contact configured MCP servers. Windows local acceptance includes desktop and compact mobile viewports, sample workflows, export equality and clearing, stale file reads, request limits, schema checks, and absence of outbound page requests. Other operating systems have not been independently verified for this preview.
+The full gate runs unit tests, TypeScript, both production bundles, actual local HTTP boundary and worker checks, offline CLI checks, isolated Node-only package verification and real Chromium acceptance. Set `CHROME_PATH` to an already-installed Chromium-family browser if necessary; the tests do not download a browser, use real data, or contact configured MCP servers. Windows local acceptance includes desktop and compact mobile viewports, sample workflows, export equality and clearing, stale file reads, request limits, schema checks, and absence of outbound page requests. The published ZIP also passed independent Linux x86-64 Node-only HTTP and CLI smoke tests; full browser verification on Linux and macOS is pending hosted CI.
 
 ## Provenance and license
 
