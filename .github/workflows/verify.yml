@@ -110,5 +110,8 @@ jobs:
       - name: Strict UTF-8 import
         run: node --test tests/file-utf8-browser.test.mjs
 
+      - name: Scoped recording import UI
+        run: node --test tests/mcporter-ui.test.mjs
+
       - name: Verify tracked files are unchanged
         run: git diff --exit-code
