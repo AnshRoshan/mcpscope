@@ -14,10 +14,49 @@ export const rules=[
 const hash=s=>createHash('sha256').update(s).digest('hex').slice(0,16);
 const clean=s=>redactText(s).slice(0,160);
 const action=name=> /^(delete|remove|drop|destroy|transfer|execute|run_shell)/i.test(name)?'delete':/^(send|post|publish|push|upload|email)/i.test(name)?'send':/^(create|update|write|edit|set|put|add)/i.test(name)?'write':/^(read|get|list|search|fetch|browse|query|inspect)/i.test(name)?'read':'unknown';
+// Validate the declaration boundary before producing a priority score or a CI gate.
+// Static review accepts partial tool information; every entry point must distinguish
+// absent capability data (infer unknown) from malformed supplied data (refuse).
+const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+const nonblank=value=>typeof value==='string'&&value.trim().length>0;
+function configuration(input){
+ if(!object(input))throw Error('Unsupported configuration: expected an MCP JSON object');
+ const containers=[];
+ for(const key of ['mcpServers','servers','mcp.servers']){
+  if(Object.hasOwn(input,key))containers.push(input[key]);
+ }
+ // VS Code-style settings can also nest servers inside the MCP settings object.
+ if(object(input.mcp)&&Object.hasOwn(input.mcp,'servers'))containers.push(input.mcp.servers);
+ if(containers.length!==1||!object(containers[0]))throw Error('Unsupported configuration: expected exactly one server declaration object');
+ const servers=containers[0], names=Object.keys(servers);
+ if(names.length>100)throw Error('Server limit exceeded');
+ for(const name of names){
+  const server=servers[name];
+  if(!nonblank(name)||!object(server))throw Error('Malformed server declaration');
+  if(Object.hasOwn(server,'command')&&!nonblank(server.command))throw Error('Invalid command');
+  if(Object.hasOwn(server,'args')&&(!Array.isArray(server.args)||!server.args.every(arg=>typeof arg==='string')))throw Error('Invalid arguments');
+  if(Object.hasOwn(server,'url')){
+   if(!nonblank(server.url))throw Error('Invalid URL');
+   const url=new URL(server.url);
+   // HTTP(S) covers standard Streamable HTTP and legacy HTTP/SSE. WS(S) is a custom-network declaration hint, not a certified MCP transport. No endpoint is contacted.
+   if(!['http:','https:','ws:','wss:'].includes(url.protocol)||!url.hostname)throw Error('Unsupported remote URL');
+  }
+  if(Object.hasOwn(server,'env')&&!object(server.env))throw Error('Invalid environment declaration');
+  if(!Object.hasOwn(server,'tools'))continue; // Unknown capabilities remain an inferred finding.
+  if(!Array.isArray(server.tools)||server.tools.length>200)throw Error('Invalid tool declarations');
+  for(const tool of server.tools){
+   if(!object(tool)||!nonblank(tool.name))throw Error('Malformed tool declaration');
+   if(Object.hasOwn(tool,'scope')&&!nonblank(tool.scope))throw Error('Invalid tool scope');
+   if(Object.hasOwn(tool,'annotations')){
+    if(!object(tool.annotations))throw Error('Invalid annotations');
+    if(Object.hasOwn(tool.annotations,'readOnlyHint')&&typeof tool.annotations.readOnlyHint!=='boolean')throw Error('Invalid read-only annotation');
+   }
+  }
+ }
+ return servers;
+}
 export function scan(input){
- if(!input || typeof input!=='object' || Array.isArray(input)) throw Error('Unsupported configuration: expected an MCP JSON object');
- const servers=input.mcpServers ?? input.servers ?? input['mcp.servers'];
- if(!servers || typeof servers!=='object' || Array.isArray(servers)) throw Error('Unsupported configuration: expected mcpServers or servers object');
+ const servers=configuration(input);
  const names=Object.keys(servers).sort(); if(names.length>100) throw Error('Too many servers (limit 100)');
  const triples=[], refs=[]; let inferred=0;
  for(const serverName of names){

@@ -14,7 +14,7 @@
     "build:standalone": "bun run build && bun build review-worker.mjs --target node --outfile dist/review-worker.mjs",
     "package:local": "bun run build:standalone && node scripts/package-standalone.mjs",
     "test:standalone": "bun run build:standalone && node --test tests/standalone.test.mjs",
-    "test:cli": "node --test tests/cli.test.mjs"
+    "test:cli": "node --test tests/cli.test.mjs tests/config-scanner.test.mjs"
   },
   "dependencies": {
     "ajv": "8.17.1",
