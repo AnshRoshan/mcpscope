@@ -16,6 +16,9 @@ function browserPath(){
 test('documented synthetic MCPorter fixture imports through real loopback worker and exports isolated scopes',{timeout:60000},async()=>{
  const fixture=fileURLToPath(new URL('../docs/examples/mcporter.ndjson',import.meta.url));
  const input=await readFile(fixture,'utf8');
+ // HTML textarea values normalize CRLF/CR to LF regardless of checkout convention.
+ const textareaInput=input.replace(/\r\n?/g,'\n');
+ const crlfInput=textareaInput.replace(/\n/g,'\r\n');
  const server=await start(0);
  const base='http://127.0.0.1:'+server.address().port;
  let browser;
@@ -36,11 +39,17 @@ test('documented synthetic MCPorter fixture imports through real loopback worker
   const modal=page.getByRole('dialog',{name:'Import capture'});
   await modal.locator('#capture-format').selectOption('mcporter');
   await modal.locator('#capture-file').setInputFiles(fixture);
-  assert.equal(await modal.locator('#capture-text').inputValue(),input);
+  await page.waitForFunction(expected=>document.querySelector('#capture-text').value===expected,textareaInput);
+  assert.equal(await modal.locator('#capture-text').inputValue(),textareaInput);
+  // Exercise CRLF file content on every platform, even when checkout used LF.
+  await modal.locator('#capture-text').fill('');
+  await modal.locator('#capture-file').setInputFiles({name:'mcporter.ndjson',mimeType:'application/x-ndjson',buffer:Buffer.from(crlfInput)});
+  await page.waitForFunction(expected=>document.querySelector('#capture-text').value===expected,textareaInput);
+  assert.equal(await modal.locator('#capture-text').inputValue(),textareaInput);
   await modal.locator('#capture-name').fill('Fictional NDJSON');
   await modal.getByRole('button',{name:'Import capture',exact:true}).click();
   await modal.waitFor({state:'hidden'});
-  assert.equal(requests.length,1);assert.equal(requests[0].format,'mcporter');assert.equal(requests[0].text,input);
+  assert.equal(requests.length,1);assert.equal(requests[0].format,'mcporter');assert.equal(requests[0].text,crlfInput); // File-read state preserves the original bytes sent to the worker.
   const captures=page.locator('.capture-list .capture-item');
   assert.equal(await captures.count(),3);
   const nav=name=>page.locator('nav .nav-item').filter({has:page.getByText(name,{exact:true})});
