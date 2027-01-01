@@ -3,6 +3,7 @@ import {parseCapture, parseRecordedScope, inspectTools, inspectInputs, inspectRe
 import {scan} from './tools/engine.mjs';
 import {projectBaseline} from './tools/artifact.mjs';
 import {projectSavedSurface} from './src/lib/saved-surface.ts';
+import {summarizeSavedSurfaceComparison} from './src/lib/saved-surface-comparison.ts';
 import {normalizeMcporterRecording} from './src/lib/mcporter.ts';
 function bound(root){
  const stack=[[root,0]];let count=0;
@@ -19,6 +20,11 @@ try{
   // Explicit saved-capture projection only: never parse or replay frames, inspect tools, or trust reported metrics.
   const value=JSON.parse(workerData.body);bound(value);result=projectSavedSurface(value);bound(result);
   if(Buffer.byteLength(JSON.stringify(result),'utf8')>1024*1024)throw Error('Saved surface exceeds review limits.');
+ }else if(workerData.kind==='saved-surface-comparison'){
+  const {before,after}=workerData;
+  if(typeof before!=='string'||typeof after!=='string'||Buffer.byteLength(before)>1024*1024||Buffer.byteLength(after)>1024*1024)throw Error('Saved comparison exceeds review limits.');
+  result=summarizeSavedSurfaceComparison(JSON.parse(before),JSON.parse(after));
+  bound(result);if(Buffer.byteLength(JSON.stringify(result),'utf8')>16*1024)throw Error('Saved comparison exceeds output limits.');
  }else if(workerData.kind==='capture'){
   const {name,text,format}=JSON.parse(workerData.body);
   if(typeof name!=='string'||!name.trim()||typeof text!=='string')throw Error('A capture name and valid JSON/JSONL are required.');
@@ -52,6 +58,7 @@ try{
  const message=workerData.kind==='config'?'Configuration could not be reviewed. Check valid JSON, supported object shape, and review limits.':
   workerData.kind==='baseline'?(error?.message==='Incompatible report versions'?'Saved review rules version is incompatible with the current scanner.':'Saved review could not be validated. Check valid JSON, supported artifact structure, and review limits.'):
   workerData.kind==='saved-surface'?'Saved capture surface could not be validated. Check capture-1 format, observed tool catalog, and review limits.':
+  workerData.kind==='saved-surface-comparison'?'Saved surfaces could not be compared. Check capture-1 format, observed catalog, and review limits.':
   'Capture could not be reviewed. Check valid JSON or JSONL, supported structure, and review limits.';
  parentPort.postMessage({ok:false,error:message});
 }

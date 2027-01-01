@@ -6,7 +6,7 @@ A made-up warehouse assistant reported that an inventory update completed, but i
 
 ## Prepare
 
-Use a checkout or local package that has **Filters and order** in Traffic and **Recorded call evidence** in Tools (older released previews may not have these features). Follow the [local quickstart](../../quickstart.md) to start MCPscope on loopback. Save these two repository files (GitHub Raw view if downloading):
+Use a checkout or local package that has **Filters and order** in Traffic and **Recorded call evidence** in Tools (older released previews may not have these features). Follow the [local quickstart](../../quickstart.md) to start MCPscope on loopback. Save the configuration file (GitHub Raw view if downloading). Current source builds also bundle the recording as a fictional import draft, so downloading the second file is optional; if the new sample button is absent, use the recording file below:
 
 - [configuration.json](configuration.json) — declared inventory tools for the static review.
 - [recorded-incident.ndjson](recorded-incident.ndjson) — 20 fictional timestamped JSON-RPC messages, representing 11 retained request/notification frames.
@@ -27,7 +27,7 @@ Select **Preview redacted report**. Inspect the exact report and optionally **Do
 
 ## 2. Find the suspect call in the recording (3 minutes)
 
-Select **Import capture**, keep **Generic JSON / JSONL**, enter the name **Fictional inventory incident**, choose the recording, and import. The Traffic table begins in recorded order and should display frames **001–011**.
+Select **Import capture**, keep **Generic JSON / JSONL**, then choose **Load fictional inventory tutorial** if available. This fills the import draft and name with the same recording, but does not run a review or modify existing captures. Inspect the draft and select **Import capture**. On older packages without this sample button (including preview.5 and preview.6), enter the name **Fictional inventory incident**, choose the recording file above, and select **Import capture**. The Traffic table begins in recorded order and should display frames **001–011**.
 
 1. In **Filter traffic**, enter `method:tools/call`. Open **Filters and order**, set **Timing evidence → At least a duration**, enter **30** milliseconds, then set **Row order → Slowest first**. The three rows are **003 (160 ms), 004 (50 ms), 006 (30 ms)**. The threshold includes 30.
 2. Open frame **003**. Its status is `ok` (a result was recorded), with a **schema note** badge. Summary shows an output review note at `/result/structuredContent/changed`: **must be boolean**. In Request, quantity is the string `"2"`, not the integer `2`; in Response, changed is the string `"yes"`. These are recorded mismatches, not evidence that stock actually changed.

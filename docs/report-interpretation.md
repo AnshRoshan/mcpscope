@@ -82,3 +82,13 @@ Do not divide matched responses by calls and label it a success rate: errors are
 A useful review note records the rule/schema observation, the exact capture scope and denominator, what is unobserved, and which evidence or test the reviewer still needs. Avoid claiming a confidence level, verified permission boundary or production incident based only on these reports.
 
 Implementation references: [static scanner and score](../tools/engine.mjs), [capture parsing and schema checks](../src/lib/analysis.ts), [metric calculations](../src/lib/metrics.ts), [worker output](../review-worker.mjs), and [browser export](../src/app/page.tsx). See also the [README limits and trust boundary](../README.md#limits-and-trust-boundary).
+
+## Triage retained configuration findings
+
+**Availability:** the finding triage controls require current source or a later package containing them; preview.6 has the earlier findings list.
+
+The browser Rule findings view initially orders retained findings by severity (highest first, stable within equal severities). Filter by severity or rule type, or search only the displayed, already-masked report fields: titles, rule IDs, displayed resource paths, remediations and fingerprints. Stored report order remains available.
+
+- Each page contains up to 25 findings. Visible/matching/retained counts distinguish pagination from filtering. Reset findings view restores the full retained set, first page and severity order. A new static review resets its triage view.
+- Option counts reflect all retained findings rather than the active filters. A zero-match filter is not a clean scan, and a truncated report always warns that findings were omitted before filtering.
+- Filtering/order/page never alters the score, rule evidence, pinned baseline fingerprints or full JSON export. The CLI and HTML report continue to operate on the original reviewed artifact, not the current UI subset. Search and UI state stay in tab memory and are not exported.

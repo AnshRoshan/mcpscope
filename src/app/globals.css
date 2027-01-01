@@ -83,3 +83,44 @@ dialog.modal-backdrop::backdrop,dialog.drawer-backdrop::backdrop{background:tran
 /* Output review notes are not a failing protocol verdict or necessarily a schema mismatch. */
 .result-badge.review-note-badge{color:#efbd75;background:#362f25;border-color:#80683f;font-size:10px}
 .violation.output-review-note{color:var(--amber);background:#292a29;border-color:#665a40}.output-review-note code,.output-review-note p{color:var(--text)}
+
+/* Config findings triage: presentation only; keep the retained artifact untouched. */
+.config-findings-toolbar{padding:12px;border-bottom:1px solid var(--line);min-width:0}
+.config-finding-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr));gap:8px;align-items:end}
+.config-finding-field{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;color:var(--text)}
+.config-finding-field input,.config-finding-field select{width:100%;min-width:0;max-width:100%;min-height:36px;padding:7px;background:var(--bg);border:1px solid var(--line);border-radius:4px;color:var(--text)}
+.config-findings-toolbar .panel-note{margin:9px 0}
+.config-findings-view,.config-findings-pagination{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.config-findings-view .panel-note{flex:1 1 180px;margin:0;overflow-wrap:anywhere}
+.config-findings-pagination{margin-top:10px;justify-content:flex-start;font-variant-numeric:tabular-nums}
+.config-findings-pagination .button,.config-findings-view .button{white-space:normal;max-width:100%}
+.config-findings-coverage{margin:10px 0 0}
+.config-finding-fingerprint{display:block;font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.config-findings .config-finding-fingerprint code{padding:0;overflow-wrap:anywhere}
+@media(max-width:480px){.config-finding-field input,.config-finding-field select,.config-findings-pagination .button,.config-findings-view .button{min-height:44px}.config-findings-pagination{justify-content:space-between}}
+
+/* Independent retained-call comparison; no performance scores, direction arrows or identity grouping. */
+.capture-compare{margin-top:14px;min-width:0;border:1px solid var(--line);background:var(--panel);border-radius:5px;color:var(--text)}
+.capture-compare__head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px;padding:14px 16px 8px}
+.capture-compare__head>div{min-width:0;flex:1 1 230px}
+.capture-compare h2{font-size:15px;line-height:1.4;margin:0}
+.capture-compare p{font-size:12px;line-height:1.55;color:#b7c6d3;margin:5px 0;overflow-wrap:anywhere}
+.capture-compare__selectors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:0 16px 8px}
+.capture-compare__selectors>div{min-width:0}
+.capture-compare__selectors label{display:block;font-weight:600;margin-bottom:4px}
+.capture-compare select{min-width:0;width:100%;min-height:44px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:6px 8px}
+.capture-compare :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.capture-compare__status,.capture-compare__note{padding:0 16px 12px}
+.capture-compare__table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}
+.capture-compare__table caption{text-align:left;padding:10px 16px;color:#b7c6d3;border-top:1px solid var(--line)}
+.capture-compare__table th,.capture-compare__table td{text-align:left;padding:8px 12px;border-top:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+.capture-compare__table th:first-child{width:46%}
+.capture-compare__table tbody th{font-weight:500;color:#b7c6d3}
+.capture-compare__table td{font-variant-numeric:tabular-nums;color:var(--text)}
+.capture-compare__note{padding-top:12px}
+@media(max-width:680px){.capture-compare__head{padding:12px 10px 4px}.capture-compare__selectors{grid-template-columns:minmax(0,1fr);gap:8px;padding:0 10px 6px}.capture-compare__status,.capture-compare__note{padding-left:10px;padding-right:10px}.capture-compare__table caption{padding:8px 10px}.capture-compare__table th,.capture-compare__table td{padding:7px 5px}.capture-compare__table th:first-child{width:42%}}
+
+/* Explicit fictional capture choices share the import controls, with wrapping at narrow widths. */
+.import-modal .field-head{flex-wrap:wrap;gap:6px 12px}
+.import-modal .capture-sample{min-height:32px;white-space:normal;text-align:left}
+@media(max-width:680px){.import-modal .capture-sample{min-height:44px}}

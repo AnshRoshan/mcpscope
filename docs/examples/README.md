@@ -26,4 +26,4 @@ See [report interpretation](../report-interpretation.md) for what priorities, co
 
 ## An end-to-end investigation
 
-Try the [fictional inventory incident tutorial](incident-inventory/README.md) to practice timestamped traffic filters, pre/post catalog evidence, request-time schema review, static declaration cross-check, metrics and the complete redacted export. It uses two self-contained files, with no real endpoint or command.
+Try the [fictional inventory incident tutorial](incident-inventory/README.md) to practice timestamped traffic filters, pre/post catalog evidence, request-time schema review, static declaration cross-check, metrics and the complete redacted export. It uses two self-contained files, with no real endpoint or command. Current source includes **Load fictional inventory tutorial** in the generic capture import dialog, which fills the recording draft without automatically importing it or running a configuration review. The downloadable files remain available for older packages (including preview.6, which lacks the built-in draft button) and the manual configuration step.

@@ -88,6 +88,11 @@ test('standalone package integrity and actual Node-only CLI need neither source 
   const env={PATH:dirname(process.execPath),...(process.env.SystemRoot?{SystemRoot:process.env.SystemRoot}:{})};
   const result=node([join(out,'tools/capture-review.mjs'),recording,'--format','mcporter'],{cwd:dir,env});
   const packed=ok(result);assert.deepEqual(packed,ok(run([recording,'--format','mcporter'])));
+  const historical=join(root,'docs/examples/legacy-batch.jsonl');
+  const batch=ok(node([join(out,'tools/capture-review.mjs'),historical],{cwd:dir,env}));
+  assert.deepEqual(batch,ok(run([historical])));assert.equal(batch.scopes[0].frames,4);assert.equal(batch.scopes[0].frameStatuses.ok,4);
+  assert.deepEqual(batch.scopes[0].durations,{observed:4,unavailable:0});assert.deepEqual(batch.scopes[0].catalog,{coverage:'observed',definitions:1});
+  assert.equal(batch.scopes[0].outputReviewNoteCount,1);assert.doesNotMatch(JSON.stringify(batch),/read_note|structuredContent/);
   await rename(join(out,'review-worker.mjs'),join(out,'review-worker.disabled'));
   failure(node([join(out,'tools/capture-review.mjs'),generic],{cwd:dir,env}),'WORKER');
 }));
