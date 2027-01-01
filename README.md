@@ -71,7 +71,7 @@ node tools/blastmap.mjs scan ./fixture-config.json --fail-on high
 
 Use new output filenames; existing files are not overwritten. `--fail-on` is a static heuristic gate: exit 0 if no matching severity on complete coverage, 1 on invalid input/operation, 2 when the threshold is reached, 3 when truncated coverage makes the threshold inconclusive. Diff requires matching rules and schema versions; removed fingerprints do not prove remediation. CLI reports and the browser are entirely local.
 
-For three hands-on fictional exercises, see the [Quickstart guide](docs/quickstart.md).
+For three hands-on fictional exercises, see the [Quickstart guide](docs/quickstart.md). For coverage, evidence and metric denominators, see [Interpreting reports](docs/report-interpretation.md).
 
 ## Limits and trust boundary
 
