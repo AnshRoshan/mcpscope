@@ -15,7 +15,23 @@ A local-first workbench for reviewing Model Context Protocol (MCP) configuration
 | Surface comparison | Pin snapshots and compare additions, removals, changed properties, root constraints and ambiguous names |
 | Reports | Preview and download redacted configuration and capture JSON; CLI can produce static HTML and compare report artifacts |
 
-## Quick start (source)
+## Quick start (portable preview)
+
+**[Download MCPscope v0.1.0-preview.1](https://github.com/AnshRoshan/mcpscope/releases/download/v0.1.0-preview.1/MCPscope-v0.1.0-rc1.zip)** (218 KB).
+
+1. Install [Node.js 24 or newer](https://nodejs.org/) if needed.
+2. Extract the named portable ZIP into a new folder. The automatically generated GitHub “Source code” ZIP is not the runnable package.
+3. Open a terminal in the extracted folder containing `server.mjs` and run:
+
+   ```sh
+   node server.mjs
+   ```
+
+4. Open **http://127.0.0.1:4317** and load the fictional configuration example. Stop the server with Ctrl+C.
+
+No Bun, npm install, database, API keys or accounts are required for the portable preview. Windows was verified; other operating systems still need qualification. The [release page](https://github.com/AnshRoshan/mcpscope/releases/tag/v0.1.0-preview.1) includes the asset SHA-256 for integrity verification.
+
+## Quick start (build from source)
 
 Requirements: Node.js 24+ and Bun. From the repository root:
 
