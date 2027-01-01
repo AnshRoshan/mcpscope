@@ -3,7 +3,8 @@ const bytes=(value:unknown)=>new TextEncoder().encode(JSON.stringify(value)).len
 export function summarizeToolMetrics(frames:Frame[]){
  const groups=new Map<string,Frame[]>();
  // One-way JSON-RPC notifications are captured traffic, not requests awaiting a response.
- for(const f of frames){if(f.method!=='tools/call'||f.status==='notification')continue;const key=f.toolName||'(unnamed)';const rows=groups.get(key)||[];rows.push(f);groups.set(key,rows);}
+ // Masked labels also remain in traffic; they cannot establish a per-tool identity.
+ for(const f of frames){if(f.method!=='tools/call'||f.status==='notification'||f.toolName.includes('[REDACTED]'))continue;const key=f.toolName||'(unnamed)';const rows=groups.get(key)||[];rows.push(f);groups.set(key,rows);}
  return [...groups].map(([tool,rows])=>{
   const matched=rows.filter(r=>r.response!==null&&['ok','error','tool error'].includes(r.status));
   const times=matched.flatMap(r=>r.durationMs!==null&&Number.isFinite(r.durationMs)&&r.durationMs>=0?[r.durationMs]:[]).sort((a,b)=>a-b);
