@@ -7,3 +7,4 @@
 .config-grid .panel-note{margin:9px 0 13px}.finding .severity.medium{background:#53412e;color:#f4cb8d}.finding .severity.low{background:#304553;color:#a8d0df}.config-preview{max-height:350px;overflow:auto}
 @media(max-width:850px){.config-grid{grid-template-columns:1fr}}
 .config-file{width:170px;max-width:100%;color:var(--muted)}
+.import-error{margin-bottom:14px;padding:9px 10px;border:1px solid #74464c;border-radius:4px}.import-error>span{flex:1}

@@ -26,6 +26,9 @@ Open **http://127.0.0.1:4317**. The UI has configuration review, traffic, tool s
     bun run typecheck
     bun run build
     node --test tests/server.test.mjs
+    bun run test:browser
+
+The browser test uses an installed Chromium-family browser in a temporary isolated profile (set CHROME_PATH if Chrome or Edge is not in a standard location). It starts its own ephemeral loopback server, intercepts non-local page requests, and uses fictional configuration/capture inputs only. It exercises config baseline drift, capture/tool/schema analysis, exact-name comparison, surface snapshots, exact JSON export/download, inline import errors, limits, cancellation and reload; no browser download, provider credentials or MCP server process is required.
 
 Worker threads isolate input parsing and AJV validation from the serving process; CPU/time/memory and input caps are defensive resource controls, **not** an OS sandbox. Only fixed local UI assets and bounded same-origin requests from the loopback address are served. There is no database, no cloud account, no external font/analytics, no API key and no public serving mode. The localhost server is not user authentication: use a trusted single-user machine. Do not put it behind a public reverse proxy. Captures and configuration review results are held in application memory only; clearing a tab does not securely erase memory or browser-managed caches.
 
