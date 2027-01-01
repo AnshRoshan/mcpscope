@@ -29,13 +29,15 @@ try{
     const provenance={format:'mcporter',server:scope.server,initiator:scope.initiator,sessionContinuity:normalized.sessionContinuity,lifecycleCount:lifecycleCounts.get(scope.server)||0};
     return {name:String(redact(name.slice(0,48)))+' / '+scope.server+' / '+scope.initiator,...capture,inspection:redact(inspectTools(capture.tools)),resultIssues:redact(inspectResults(capture.frames,capture.tools)),provenance};
    });
-   result={kind:'mcporter-scopes',captures};bound(result);
-   if(Buffer.byteLength(JSON.stringify(result),'utf8')>8*1024*1024)throw Error('Review output exceeds workspace byte limit.');
+   result={kind:'mcporter-scopes',captures};
   }else{
   // parseCapture independently enforces the input limits and redacts before retaining.
   const capture=parseCapture(text);bound(capture);
   result={name:String(redact(name.slice(0,80))),...capture,inspection:redact(inspectTools(capture.tools)),resultIssues:redact(inspectResults(capture.frames,capture.tools))};
   }
+  // Inspection and result validation can amplify retained evidence. Apply the same final cap to either capture format before transferring it to the HTTP process.
+  bound(result);
+  if(Buffer.byteLength(JSON.stringify(result),'utf8')>8*1024*1024)throw Error('Review output exceeds workspace byte limit.');
  }else throw Error('Unknown review type.');
  parentPort.postMessage({ok:true,data:result});
 }catch(error){
