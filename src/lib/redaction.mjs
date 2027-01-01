@@ -4,7 +4,8 @@ export function redactText(value) {
  return String(value)
   .replace(tokenPattern,'[REDACTED]')
   // A credential-bearing URI can also contain sensitive paths/queries; mask the full URI.
-  .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^/\s?#]+@[^\s"'<>]*/gi,'[REDACTED]')
+  // Apostrophe is a legal URI sub-delimiter, not a safe place to stop masking.
+  .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^/\s?#]+@[^\s"<>]*/gi,'[REDACTED]')
   // Mask recognized HTTP Basic credentials without treating ordinary "Basic ..." prose as credentials.
   .replace(/\bBasic[ \t]+([A-Za-z0-9+/]{4,}={0,2})(?![A-Za-z0-9+/=])/gi,(whole,encoded)=>{
    try{return atob(encoded).includes(':')?'[REDACTED]':whole;}catch{return whole;}
