@@ -1,5 +1,6 @@
 import Ajv2020 from 'ajv/dist/2020.js';
 import {redactText} from './redaction.mjs';
+import type {RecordedScope,RecordedRpc} from './mcporter';
 
 export type Tool = { name?: string; description?: string; inputSchema?: unknown; outputSchema?: unknown; annotations?: unknown; [key:string]:unknown };
 export type Frame = { ordinal:number; rpcId:string; method:string; toolName:string; status:string; durationMs:number|null; request:unknown; response:unknown; timestamp:string };
@@ -33,7 +34,8 @@ export function redact(value:unknown, key = ''):unknown {
 }
 function record(v:unknown): Record<string,unknown> { return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string,unknown> : {}; }
 export type SurfaceCoverage='observed'|'pagination-observed'|'unknown';
-export function parseCapture(text:string): {frames:Frame[]; tools:Tool[]; anomalies:string[];surfaceObserved:boolean;surfaceCoverage:SurfaceCoverage} {
+export type ParsedCapture={frames:Frame[];tools:Tool[];anomalies:string[];surfaceObserved:boolean;surfaceCoverage:SurfaceCoverage};
+export function parseCapture(text:string):ParsedCapture {
   if (new TextEncoder().encode(text).length > 1_048_576) throw new Error('Capture exceeds 1 MiB. Split the file and import each part separately.');
   const input = text.trim();
   if (!input) throw new Error('Paste a tools/list response, a tool array, or newline-delimited JSON-RPC messages.');
@@ -41,6 +43,14 @@ export function parseCapture(text:string): {frames:Frame[]; tools:Tool[]; anomal
   try { const json=JSON.parse(input); messages=Array.isArray(json) && json.every(v => v && typeof v === 'object' && 'name' in v && !('jsonrpc' in v)) ? [{tools:json}] : Array.isArray(json)?json:[json]; }
   catch { const lines=input.split(/\r?\n/); if(lines.length>1000) throw new Error('Capture exceeds 1,000 lines. Split it before importing.'); messages=lines.filter(Boolean).map((line,i)=>{try{return JSON.parse(line);}catch{throw new Error(`Invalid JSON on line ${i+1}. Check the capture and retry.`);}}); }
   if(messages.length>1000) throw new Error('Capture exceeds 1,000 messages. Split it before importing.');
+  return parseMessages(messages);
+}
+// The explicit recorder adapter supplies opaque evidence identities separately
+// from the redacted original RPC envelopes. Never inject them into message.id.
+export function parseRecordedScope(scope:RecordedScope):ParsedCapture {
+  return parseMessages(scope.records.map(r=>r.message),scope.records);
+}
+function parseMessages(messages:unknown[],recorded?:readonly RecordedRpc[]):ParsedCapture {
   const frames:Frame[]=[]; const pending=new Map<string,number>(); const ambiguous=new Set<string>(); const anomalies:string[]=[]; const tools:Tool[]=[];
   const has=(object:Record<string,unknown>,key:string)=>Object.hasOwn(object,key);
   // A cursor is evidence that the observed tool catalog may omit pages. Do not
@@ -56,14 +66,20 @@ export function parseCapture(text:string): {frames:Frame[]; tools:Tool[]; anomal
   };
   const cursorRequests=new Set<number>();
   const repeatedCatalogs=new Set<string>();
-  function observeCatalog(definitions:unknown[],paged:boolean){
+  function observeCatalog(definitions:unknown[],paged:boolean,identityWitness?:string|null){
     surfaceObserved=true;
     // Repeated identical decoded, unpaginated catalog arrays are redundant
     // surface observations, not extra tool definitions. Do not collapse
     // individual names across distinct catalogs, known pages or duplicates
     // inside one catalog. Compare before masking: raw differences must not
     // disappear merely because their retained redacted representations agree.
-    if(!paged){
+    if(!paged&&recorded){
+      // The adapter determined equality before masking; no witness means no dedup.
+      if(identityWitness!==null&&identityWitness!==undefined){
+        if(repeatedCatalogs.has(identityWitness))return;
+        repeatedCatalogs.add(identityWitness);
+      }
+    }else if(!paged){
       let lossyNumber=false;
       const identity=JSON.stringify(definitions,(_key,value)=>{
         if(typeof value==='number'&&(!Number.isFinite(value)||Object.is(value,-0)||Number.isInteger(value)&&!Number.isSafeInteger(value)))lossyNumber=true;
@@ -79,31 +95,42 @@ export function parseCapture(text:string): {frames:Frame[]; tools:Tool[]; anomal
   }
   // Numeric ids that cannot be represented exactly as safe integers must not be correlated.
   const validId=(id:unknown)=>typeof id==='string'||typeof id==='number'&&Number.isSafeInteger(id);
+  let lastLifecycleObservation:number|undefined;
   for (const [index,raw] of messages.entries()) {
-    const wrapper=record(raw); const msg=record(wrapper.message ?? wrapper.payload ?? raw);
+    const evidence=recorded?.[index];
+    const lineNumber=evidence?.line??index+1;
+    // A lifecycle observation does not prove a fresh session. Conversely,
+    // crossing one cannot support a certain pending request/response pair.
+    if(evidence&&lastLifecycleObservation!==undefined&&evidence.lifecycleObservations!==lastLifecycleObservation&&pending.size){
+      for(const [key,ordinal] of pending){frames[ordinal].status='ambiguous';ambiguous.add(key);}
+      pending.clear();
+      anomalies.push(`Message ${lineNumber}: intervening transport lifecycle observation; outstanding requests left unresolved.`);
+    }
+    if(evidence)lastLifecycleObservation=evidence.lifecycleObservations;
+    const wrapper=record(raw); const msg=evidence?wrapper:record(wrapper.message ?? wrapper.payload ?? raw);
     const result=record(msg.result),resultTools=result.tools;
     const directTools:unknown[]|null=Array.isArray(raw) ? raw : Array.isArray(wrapper.tools) ? wrapper.tools : Array.isArray(resultTools) ? resultTools : null;
-    if (directTools && !has(msg,'jsonrpc')) { observeCatalog(directTools,observeCursor(Array.isArray(wrapper.tools)?wrapper:result,'nextCursor'));continue; }
-    if (msg.jsonrpc !== '2.0') { anomalies.push(`Message ${index+1}: expected a JSON-RPC 2.0 object`); continue; }
+    if (!recorded && directTools && !has(msg,'jsonrpc')) { observeCatalog(directTools,observeCursor(Array.isArray(wrapper.tools)?wrapper:result,'nextCursor'));continue; }
+    if (msg.jsonrpc !== '2.0') { anomalies.push(`Message ${lineNumber}: expected a JSON-RPC 2.0 object`); continue; }
     const presentId=has(msg,'id'),presentMethod=has(msg,'method'),presentResult=has(msg,'result'),presentError=has(msg,'error');
     const id=validId(msg.id)?String(msg.id):msg.id===null?'null':'';
-    const pairKey=validId(msg.id)?typeof msg.id+':'+String(msg.id):'';
-    const timestamp=typeof wrapper.timestamp==='string'&&Number.isFinite(Date.parse(wrapper.timestamp))?wrapper.timestamp:'';
+    const pairKey=evidence?evidence.correlation?.key??'':validId(msg.id)?typeof msg.id+':'+String(msg.id):'';
+    const timestamp=evidence?evidence.timestamp:typeof wrapper.timestamp==='string'&&Number.isFinite(Date.parse(wrapper.timestamp))?wrapper.timestamp:'';
     if (presentMethod) {
       if(typeof msg.method!=='string'||!msg.method||presentResult||presentError||(has(msg,'params')&&(msg.params===null||typeof msg.params!=='object'))){
-        anomalies.push(`Message ${index+1}: malformed JSON-RPC request`);continue;
+        anomalies.push(`Message ${lineNumber}: malformed JSON-RPC request`);continue;
       }
       const params=record(msg.params);
       const cursorRequest=msg.method==='tools/list'&&observeCursor(params,'cursor');
       let status=presentId?'pending':'notification';
       if(presentId&&!validId(msg.id)){
         status=msg.id===null||typeof msg.id==='number'?'ambiguous':'invalid';
-        anomalies.push(`Message ${index+1}: ${msg.id===null?'null request id cannot be correlated reliably':typeof msg.id==='number'?'numeric request id is not a safe integer; cannot correlate':'invalid request id'}`);
+        anomalies.push(`Message ${lineNumber}: ${msg.id===null?'null request id cannot be correlated reliably':typeof msg.id==='number'?'numeric request id is not a safe integer; cannot correlate':'invalid request id'}`);
       }else if(presentId&&(pending.has(pairKey)||ambiguous.has(pairKey))){
         // A repeated still-outstanding id cannot be associated with either request without direction/session evidence.
         const earlier=pending.get(pairKey);if(earlier!==undefined)frames[earlier].status='ambiguous';
         pending.delete(pairKey);ambiguous.add(pairKey);status='ambiguous';
-        anomalies.push(`Message ${index+1}: repeated pending request id; response not attributed`);
+        anomalies.push(`Message ${lineNumber}: repeated pending request id; response not attributed`);
       }
       const frame:Frame={ordinal:frames.length,rpcId:id,method:msg.method,toolName:typeof params.name==='string'?params.name:'',status,durationMs:null,request:redact(msg),response:null,timestamp};
       frames.push(frame);if(cursorRequest)cursorRequests.add(frame.ordinal);if(status==='pending')pending.set(pairKey,frame.ordinal);
@@ -112,26 +139,26 @@ export function parseCapture(text:string): {frames:Frame[]; tools:Tool[]; anomal
     const error=record(msg.error);
     const validError=presentError&&typeof error.code==='number'&&Number.isInteger(error.code)&&typeof error.message==='string';
     // A response must carry an id and exactly one result or well-formed error; an id-only object is not a success.
-    if(presentId&&typeof msg.id==='number'&&!validId(msg.id)){anomalies.push('Message '+(index+1)+': numeric response id is not a safe integer; cannot correlate');continue;}
+    if(presentId&&typeof msg.id==='number'&&!validId(msg.id)){anomalies.push('Message '+lineNumber+': numeric response id is not a safe integer; cannot correlate');continue;}
     if(!presentId||(!validId(msg.id)&&msg.id!==null)||presentResult===presentError||(presentError&&!validError)){
-      anomalies.push(`Message ${index+1}: malformed JSON-RPC response`);continue;
+      anomalies.push(`Message ${lineNumber}: malformed JSON-RPC response`);continue;
     }
-    if(msg.id===null){anomalies.push(`Message ${index+1}: null response id is uncorrelated`);continue;}
-    if(ambiguous.has(pairKey)){anomalies.push(`Message ${index+1}: response id is ambiguous; response not attributed`);continue;}
+    if(msg.id===null){anomalies.push(`Message ${lineNumber}: null response id is uncorrelated`);continue;}
+    if(ambiguous.has(pairKey)){anomalies.push(`Message ${lineNumber}: response id is ambiguous; response not attributed`);continue;}
     const matched=pending.get(pairKey);
     if(matched===undefined){
       // An independent successful tools/list response is a reviewable surface, not a matched call.
-      if(presentResult&&Array.isArray(resultTools)){observeCatalog(resultTools,observeCursor(result,'nextCursor'));}
-      anomalies.push(`Message ${index+1}: orphan response id`);continue;
+      if(!recorded&&presentResult&&Array.isArray(resultTools)){observeCatalog(resultTools,observeCursor(result,'nextCursor'));}
+      anomalies.push(`Message ${lineNumber}: orphan response id`);continue;
     }
     const frame=frames[matched];frame.response=redact(msg);frame.status=presentError?'error':record(msg.result).isError===true?'tool error':'ok';
     const elapsed=Date.parse(timestamp)-Date.parse(frame.timestamp);frame.durationMs=Number.isFinite(elapsed)&&elapsed>=0?elapsed:null;
-    if(presentResult&&frame.method==='tools/list'&&Array.isArray(resultTools)){observeCatalog(resultTools,observeCursor(result,'nextCursor')||cursorRequests.has(frame.ordinal));}
+    if(presentResult&&frame.method==='tools/list'&&Array.isArray(resultTools)){observeCatalog(resultTools,observeCursor(result,'nextCursor')||cursorRequests.has(frame.ordinal),evidence?.catalogIdentity);}
     pending.delete(pairKey);
   }
-  if (!frames.length && !surfaceObserved) throw new Error('No JSON-RPC messages or tool definitions found. Paste a tools/list result or JSONL frames.');
+  if (!recorded && !frames.length && !surfaceObserved) throw new Error('No JSON-RPC messages or tool definitions found. Paste a tools/list result or JSONL frames.');
   if(tools.length>1000)throw Error('Capture tool limit exceeded.');
-  return redact({frames,tools,anomalies,surfaceObserved,surfaceCoverage:paginationObserved?'pagination-observed':surfaceObserved?'observed':'unknown'}) as {frames:Frame[];tools:Tool[];anomalies:string[];surfaceObserved:boolean;surfaceCoverage:SurfaceCoverage};
+  return redact({frames,tools,anomalies,surfaceObserved,surfaceCoverage:paginationObserved?'pagination-observed':surfaceObserved?'observed':'unknown'}) as ParsedCapture;
 }
 export function inspectTools(tools:Tool[]): {violations:Violation[]; findings:{tool:string;severity:string;rule:string;reason:string}[]} {
   const ajv=reviewValidator();
@@ -155,8 +182,11 @@ export function inspectTools(tools:Tool[]): {violations:Violation[]; findings:{t
 export type ResultIssue={ordinal:number;tool:string;path:string;message:string};
 export function inspectResults(frames:Frame[],tools:Tool[]):ResultIssue[]{
  const ajv=reviewValidator();
- const issues:ResultIssue[]=[];const byName=new Map<string,Tool[]>();for(const t of tools)if(typeof t.name==='string'){const group=byName.get(t.name)||[];group.push(t);byName.set(t.name,group);}
+ const issues:ResultIssue[]=[];const byName=new Map<string,Tool[]>();for(const t of tools)if(typeof t.name==='string'&&!t.name.includes('[REDACTED]')){const group=byName.get(t.name)||[];group.push(t);byName.set(t.name,group);}
  for(const frame of frames){if(frame.method!=='tools/call'||!frame.toolName||frame.status!=='ok')continue;
+  // Different raw names may mask to the same label; literal placeholder names
+  // cannot be distinguished either. Never use either as a schema identity.
+  if(frame.toolName.includes('[REDACTED]')){issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:'/result',message:'Output validation skipped: masked tool name cannot be attributed to a schema.'});continue;}
   const matching=byName.get(frame.toolName)||[];if(matching.length>1){issues.push({ordinal:frame.ordinal,tool:frame.toolName,path:'/result',message:'Output validation skipped: multiple observed definitions share this tool name.'});continue;}const schema=matching[0]?.outputSchema;if(schema===undefined)continue;
   const result=record(record(frame.response).result);
   if(result.isError===true)continue;

@@ -24,7 +24,12 @@ function groups(tools:Tool[]):Map<string,Tool[]> {
 export type Change={tool:string;kind:string;detail:string;breaking:boolean};
 /** Structural review, not a backwards-compatibility proof. Duplicate names cannot be paired. */
 export function compareSurfaces(before:Tool[],after:Tool[]):Change[]{
-  const a=groups(before),b=groups(after),changes:Change[]=[];
+  // A masked name (including a literal placeholder) cannot establish identity
+  // across observations. Count such definitions without attributing drift.
+  const masked=(tool:Tool)=>typeof tool.name==='string'&&tool.name.includes('[REDACTED]');
+  const maskedBefore=before.filter(masked).length,maskedAfter=after.filter(masked).length;
+  const a=groups(before.filter(t=>!masked(t))),b=groups(after.filter(t=>!masked(t))),changes:Change[]=[];
+  if(maskedBefore||maskedAfter)changes.push({tool:'[REDACTED]',kind:'ambiguous',detail:`Masked tool identities not compared: ${maskedBefore} before / ${maskedAfter} after definitions; changes indeterminate, inspect manually.`,breaking:false});
   for(const name of [...new Set([...a.keys(),...b.keys()])].sort()){
     const previous=a.get(name)||[],nextGroup=b.get(name)||[];
     if(previous.length>1||nextGroup.length>1||name==='(unnamed tool)'){

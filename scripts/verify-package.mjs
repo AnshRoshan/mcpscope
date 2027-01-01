@@ -11,7 +11,7 @@ const root=fileURLToPath(new URL('./',import.meta.url));
 const manifestName='FILES.sha256.json';
 const required=[
  'server.mjs','index.html','dist/main.js','review-worker.mjs',
- 'src/app/globals.css','tools/blastmap.mjs','tools/engine.mjs',
+ 'src/app/globals.css','tools/blastmap.mjs','tools/engine.mjs','tools/artifact.mjs',
  'src/lib/redaction.mjs','LICENSE','THIRD-PARTY-NOTICES.json',
  'START-HERE.md','verify-package.mjs'
 ];

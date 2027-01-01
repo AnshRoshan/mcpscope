@@ -1,0 +1,16 @@
+{"jsonrpc":"2.0","method":"$transport/start","_meta":{"dir":"lifecycle","server":"fictional-alpha","ts":"2027-01-01T00:00:00.000Z"}}
+{"jsonrpc":"2.0","method":"$transport/start","_meta":{"dir":"lifecycle","server":"fictional-beta","ts":"2027-01-01T00:00:00.001Z"}}
+{"jsonrpc":"2.0","id":1,"method":"tools/list","_meta":{"dir":"send","server":"fictional-alpha","ts":"2027-01-01T00:00:00.010Z"}}
+{"jsonrpc":"2.0","id":1,"method":"tools/list","_meta":{"dir":"send","server":"fictional-beta","ts":"2027-01-01T00:00:00.011Z"}}
+{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"read_note","description":"Read a fictional title","inputSchema":{"type":"object"},"outputSchema":{"type":"object","properties":{"title":{"type":"string"}},"required":["title"]}}]},"_meta":{"dir":"recv","server":"fictional-beta","ts":"2027-01-01T00:00:00.020Z"}}
+{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"read_note","description":"Read a fictional count","inputSchema":{"type":"object"},"outputSchema":{"type":"object","properties":{"count":{"type":"integer"}},"required":["count"]}}]},"_meta":{"dir":"recv","server":"fictional-alpha","ts":"2027-01-01T00:00:00.030Z"}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"read_note"},"_meta":{"dir":"send","server":"fictional-alpha","ts":"2027-01-01T00:00:00.100Z"}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"read_note"},"_meta":{"dir":"send","server":"fictional-beta","ts":"2027-01-01T00:00:00.110Z"}}
+{"jsonrpc":"2.0","id":7,"method":"ping","_meta":{"dir":"recv","server":"fictional-alpha","ts":"2027-01-01T00:00:00.120Z"}}
+{"jsonrpc":"2.0","id":"7","method":"tools/call","params":{"name":"read_note"},"_meta":{"dir":"send","server":"fictional-beta","ts":"2027-01-01T00:00:00.125Z"}}
+{"jsonrpc":"2.0","id":7,"result":{},"_meta":{"dir":"send","server":"fictional-alpha","ts":"2027-01-01T00:00:00.130Z"}}
+{"jsonrpc":"2.0","id":7,"result":{"structuredContent":{"count":1}},"_meta":{"dir":"recv","server":"fictional-alpha","ts":"2027-01-01T00:00:00.140Z"}}
+{"jsonrpc":"2.0","id":"7","result":{"structuredContent":{"title":7}},"_meta":{"dir":"recv","server":"fictional-beta","ts":"2027-01-01T00:00:00.150Z"}}
+{"jsonrpc":"2.0","id":7,"result":{"structuredContent":{"title":"Fictional note"}},"_meta":{"dir":"recv","server":"fictional-beta","ts":"2027-01-01T00:00:00.180Z"}}
+{"jsonrpc":"2.0","method":"$transport/close","_meta":{"dir":"lifecycle","server":"fictional-alpha","ts":"2027-01-01T00:00:00.190Z"}}
+{"jsonrpc":"2.0","method":"$transport/close","_meta":{"dir":"lifecycle","server":"fictional-beta","ts":"2027-01-01T00:00:00.200Z"}}

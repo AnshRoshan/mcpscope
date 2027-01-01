@@ -110,5 +110,23 @@ jobs:
       - name: Strict UTF-8 import
         run: node --test tests/file-utf8-browser.test.mjs
 
+      - name: Scoped recording import UI
+        run: node --test tests/mcporter-ui.test.mjs
+
+      - name: Recorded format end-to-end fixture
+        run: node --test tests/mcporter-fixture.browser.test.mjs
+
+      - name: Saved review baseline interface
+        run: node --test tests/config-baseline.browser.test.mjs
+
+      - name: Scoped recording visual layout
+        run: node --test tests/mcporter-visual.browser.test.mjs
+
+      - name: Saved review actual worker round-trip
+        run: node --test tests/config-baseline-e2e.browser.test.mjs
+
+      - name: Masked name evidence uncertainty
+        run: node --test tests/masked-name-uncertainty.browser.test.mjs
+
       - name: Verify tracked files are unchanged
         run: git diff --exit-code

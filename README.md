@@ -16,8 +16,8 @@ Actual v0.1.0-preview.2 screenshots using fictional example data only.
 
 | Workflow | Evidence |
 | --- | --- |
-| Static configuration review | Declared tool capabilities, credential reference names, heuristic findings, priorities and pinned configuration drift |
-| Captured traffic | Correlated requests and responses with invalid, unresolved and ambiguous IDs clearly identified |
+| Static configuration review | Declared tool capabilities, credential reference names, heuristic findings, priorities, pinned or imported saved-review baselines |
+| Captured traffic | Correlated recorded requests and responses, explicit MCPorter scope import, and invalid/unresolved/ambiguous IDs |
 | Tool schemas and results | JSON Schema 2020-12 definition and retained structured-output checks; duplicate names are flagged |
 | Metrics | Recorded requests, matched and unresolved outcomes, observed durations, and sizes of retained redacted JSON |
 | Surface comparison | Pin snapshots and compare additions, removals, changed properties, root constraints and ambiguous names |
@@ -25,7 +25,7 @@ Actual v0.1.0-preview.2 screenshots using fictional example data only.
 
 ## Quick start (portable preview)
 
-**[Download MCPscope v0.1.0-preview.2](https://github.com/AnshRoshan/mcpscope/releases/download/v0.1.0-preview.2/MCPscope-v0.1.0-preview.2.zip)** (226 KB).
+**[Download MCPscope v0.1.0-preview.3](https://github.com/AnshRoshan/mcpscope/releases/download/v0.1.0-preview.3/MCPscope-v0.1.0-preview.3.zip)** (229 KB).
 
 1. Install [Node.js 24 or newer](https://nodejs.org/) if needed.
 2. Extract the named portable ZIP into a new folder. The automatically generated GitHub “Source code” ZIP is not the runnable package.
@@ -38,7 +38,7 @@ Actual v0.1.0-preview.2 screenshots using fictional example data only.
 
 5. Open **http://127.0.0.1:4317** and load the fictional configuration example. Stop the server with Ctrl+C.
 
-No Bun, npm install, database, API keys or accounts are required for the portable preview. The v0.1.0-preview.2 source passed the full verification gate on Windows, Ubuntu and macOS; the exact published ZIP was independently smoke-tested on Windows and Linux x86-64. The [release page](https://github.com/AnshRoshan/mcpscope/releases/tag/v0.1.0-preview.2) includes the asset SHA-256 for integrity verification.
+No Bun, npm install, database, API keys or accounts are required for the portable preview. The v0.1.0-preview.3 source passed the full verification gate on Windows, Ubuntu and macOS; the exact published ZIP was independently smoke-tested on Windows and Linux x86-64. The [release page](https://github.com/AnshRoshan/mcpscope/releases/tag/v0.1.0-preview.3) includes the asset SHA-256 for integrity verification.
 
 ## Quick start (build from source)
 
@@ -69,7 +69,7 @@ bun run package:local
 
 The resulting `dist/mcpscope-local-0.1.0/` includes the bundled browser and review worker, local server, CLI, license/third-party notices and SHA-256 file manifest. Copy or extract that folder on a machine with Node.js 24+, then run `node server.mjs` from it. No Bun or `npm install` required to use a prebuilt folder. Packaging refuses existing output directories; use `bun run build:standalone` and `node scripts/package-standalone.mjs --out NEW_DIRECTORY` for another package. Hashes verify file integrity, not authenticity or code signing.
 
-See [input compatibility](docs/compatibility.md) for supported client JSON shapes, native selection metadata and current capture limitations.
+See [input compatibility](docs/compatibility.md) for supported client JSON shapes, native selection metadata and current capture limitations. The explicit [MCPorter import mode](docs/mcporter-import.md) adds independent recorded scopes without replaying or contacting endpoints.
 
 ## CLI static preflight
 
@@ -82,7 +82,7 @@ node tools/blastmap.mjs scan ./fixture-config.json --fail-on high
 
 Use distinct, new output filenames in existing folders; existing files are not overwritten. Predictable output conflicts are rejected before writing. If a later filesystem error occurs, PARTIAL_OUTPUT identifies any newly created outputs and whether they are complete; the two outputs are not an atomic transaction. `--fail-on` is a static heuristic gate: exit 0 if no matching severity and finding coverage is not truncated, 1 on invalid input/operation, 2 when the threshold is reached, 3 when truncated coverage makes the threshold inconclusive. Diff requires matching rules and schema versions; removed fingerprints do not prove remediation. CLI reports and the browser are entirely local.
 
-For three hands-on fictional exercises, see the [Quickstart guide](docs/quickstart.md), or [download fictional example files](docs/examples/README.md) to practice direct file import. For coverage, evidence and metric denominators, see [Interpreting reports](docs/report-interpretation.md).
+For three hands-on fictional exercises, see the [Quickstart guide](docs/quickstart.md), or [download fictional example files](docs/examples/README.md) to practice direct file import. For coverage, evidence and metric denominators, see [Interpreting reports](docs/report-interpretation.md) and [Reusing saved baselines](docs/saved-baselines.md).
 
 ## Limits and trust boundary
 
@@ -99,7 +99,7 @@ bun install --frozen-lockfile --ignore-scripts
 bun run verify
 ```
 
-The full gate runs unit tests, TypeScript, both production bundles, actual local HTTP boundary and worker checks, offline CLI checks, isolated Node-only package verification and real Chromium acceptance. Set `CHROME_PATH` to an already-installed Chromium-family browser if necessary; the tests do not download a browser, use real data, or contact configured MCP servers. Windows local acceptance includes desktop and compact mobile viewports, sample workflows, export equality and clearing, stale file reads, request limits, schema checks, and absence of outbound page requests. The v0.1.0-preview.2 full gate passed on hosted Windows, Ubuntu and macOS. The exact published ZIP was independently smoke-tested on Windows and Linux x86-64.
+The full gate runs unit tests, TypeScript, both production bundles, actual local HTTP boundary and worker checks, offline CLI checks, isolated Node-only package verification and real Chromium acceptance. Set `CHROME_PATH` to an already-installed Chromium-family browser if necessary; the tests do not download a browser, use real data, or contact configured MCP servers. Windows local acceptance includes desktop and compact mobile viewports, sample workflows, export equality and clearing, stale file reads, request limits, schema checks, and absence of outbound page requests. The v0.1.0-preview.3 full gate passed on hosted Windows, Ubuntu and macOS. The exact published ZIP was independently smoke-tested on Windows and Linux x86-64.
 
 For contributor guidance, see [Contributing](docs/CONTRIBUTING.md).
 

@@ -36,6 +36,8 @@ Try this original, fictional configuration:
 
 In the current rules, it yields three findings: high `injection-write` (15), medium `broad-scope` (7), and low `unknown-tool` (2). Priority is **24/100**, with two server declarations, three triples, one inferred server, and no truncation. This supports reviewing the potential read-to-send path and unknown capabilities; it does not justify saying that the server is “76% secure.” Likewise, two scores of 100 need not have equally many findings, because the sum saturates.
 
+Saved baseline reuse: choose a previously exported review JSON with **Load saved baseline** in Configuration review (1 MiB maximum). The local worker uses the same structural checks as the CLI, requires compatible review versions, and returns only versions, score, rule fingerprints and the truncation flag. The app retains that summary in tab memory, never a raw imported artifact or filename. Malformed or incompatible input does not replace the previous valid baseline. It is user-supplied evidence, not authenticated or proven to represent the same configuration. Clear baseline or reload to remove retained state.
+
 For drift, `resolved` is a fingerprint absent from the new report, `new` is present only in the new report, and `persisted` is present in both. The CLI adds `coverageLimited` if either report was truncated. Review the affected declaration and verify any real control separately before treating a disappeared fingerprint as remediated.
 
 ## Capture reports: three different denominators
@@ -72,7 +74,7 @@ Do not divide matched responses by calls and label it a success rate: errors are
 ### Read before sharing an export
 
 - `capture.frameCount` is the original parsed frame count; `frames.length` counts the retained frames in this export. `partial: true` means fewer frames remain; metrics use retained frames, not the missing ones. Filtering the Traffic table is not an export filter. The separate surfaceCoverage marker records observed pagination; when pagination or unknown surface coverage is present, absent tool names are unconfirmed rather than proven removals or additions. The marker never certifies the completeness of a recording.
-- `meanIn` averages byte lengths of retained request JSON across tool-call rows; `meanOut` averages matched retained response JSON only (null if none). Neither measures actual network bytes, token usage or cost.
+- `meanIn` averages byte lengths of retained request JSON across tool-call rows; `meanOut` averages matched retained response JSON only (null if none). Neither measures actual network bytes, token usage or cost. Masked tool labels cannot establish identity: per-tool metrics exclude masked call rows (see metricsCoverage.maskedCallsExcluded), but the underlying frames are still retained in Traffic; schema attribution and surface comparison explicitly mark masked names as indeterminate.
 - `inspection.violations` concerns retained tool definitions, and `inspection.findings` concerns static name/description indicators. `resultIssues` concerns recorded structured output; missing or invalid schemas and duplicate definitions can make validation unavailable or inconclusive. Checks see masked data.
 - Review the entire download, including fields outside the current table/filter. Automatic masking is incomplete, and these reports do not establish actual authorization.
 

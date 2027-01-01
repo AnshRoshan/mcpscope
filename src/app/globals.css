@@ -24,3 +24,10 @@ dialog.modal-backdrop::backdrop,dialog.drawer-backdrop::backdrop{background:tran
 .file-label{position:relative}
 .file-label:focus-within,.search-wrap:focus-within,.export-preview:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .field-head .file-label input{display:block;position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip-path:inset(50%)}
+/* Scope names distinguish independent recordings, not just their local server aliases. */
+.capture-item span{flex:1}
+.capture-item strong{white-space:normal;overflow-wrap:anywhere;text-overflow:clip}
+.page-heading>div:first-child{min-width:0}
+.heading-title{min-width:0;flex-wrap:wrap}
+.context-badge{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;text-overflow:clip}
+.modal-body>#capture-format{display:block;width:100%;margin-bottom:18px;text-align:left}
