@@ -4,6 +4,14 @@ A local-first workbench for reviewing Model Context Protocol (MCP) configuration
 
 **MCPscope never executes declared MCP commands, connects to configured servers, or replays imported calls.** Designed for a trusted, single-user machine and fictional or authorized sanitized inputs. No accounts, database, API keys, external fonts, analytics or cloud deployment required.
 
+## See the workbench
+
+Actual v0.1.0-preview.2 screenshots using fictional example data only.
+
+![MCPscope configuration review showing six heuristic findings, priority math and one of two matching tool names](docs/images/configuration-review.jpg)
+
+![MCPscope traffic capture showing two matched frames, one pending call and observed durations](docs/images/recorded-traffic.jpg)
+
 ## What you can do
 
 | Workflow | Evidence |
