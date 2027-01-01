@@ -1,6 +1,7 @@
 import {parentPort,workerData} from 'node:worker_threads';
-import {parseCapture, inspectTools, inspectResults, redact} from './src/lib/analysis.ts';
+import {parseCapture, parseRecordedScope, inspectTools, inspectResults, redact} from './src/lib/analysis.ts';
 import {scan} from './tools/engine.mjs';
+import {normalizeMcporterRecording} from './src/lib/mcporter.ts';
 function bound(root){
  const stack=[[root,0]];let count=0;
  while(stack.length){const [x,depth]=stack.pop();if(++count>50000||depth>32)throw Error('Input structure exceeds review limits.');
@@ -11,11 +12,27 @@ try{
  if(workerData.kind==='config'){
   const value=JSON.parse(workerData.body);bound(value);result=scan(value);
  }else if(workerData.kind==='capture'){
-  const {name,text}=JSON.parse(workerData.body);
+  const {name,text,format}=JSON.parse(workerData.body);
   if(typeof name!=='string'||!name.trim()||typeof text!=='string')throw Error('A capture name and valid JSON/JSONL are required.');
+  if(format!==undefined&&format!=='mcporter')throw Error('Unsupported capture format.');
+  if(format==='mcporter'){
+   const normalized=normalizeMcporterRecording(text);
+   if(!normalized.scopes.length||normalized.scopes.length>10)throw Error('Recording must contain 1 to 10 reviewable scopes.');
+   const lifecycleCounts=new Map();for(const item of normalized.lifecycle)lifecycleCounts.set(item.server,(lifecycleCounts.get(item.server)||0)+1);
+   let toolCount=0;
+   const captures=normalized.scopes.map(scope=>{
+    const capture=parseRecordedScope(scope);bound(capture);
+    toolCount+=capture.tools.length;if(toolCount>1000)throw Error('Capture tool limit exceeded.');
+    const provenance={format:'mcporter',server:scope.server,initiator:scope.initiator,sessionContinuity:normalized.sessionContinuity,lifecycleCount:lifecycleCounts.get(scope.server)||0};
+    return {name:String(redact(name.slice(0,48)))+' / '+scope.server+' / '+scope.initiator,...capture,inspection:redact(inspectTools(capture.tools)),resultIssues:redact(inspectResults(capture.frames,capture.tools)),provenance};
+   });
+   result={kind:'mcporter-scopes',captures};bound(result);
+   if(Buffer.byteLength(JSON.stringify(result),'utf8')>8*1024*1024)throw Error('Review output exceeds workspace byte limit.');
+  }else{
   // parseCapture independently enforces the input limits and redacts before retaining.
   const capture=parseCapture(text);bound(capture);
   result={name:String(redact(name.slice(0,80))),...capture,inspection:redact(inspectTools(capture.tools)),resultIssues:redact(inspectResults(capture.frames,capture.tools))};
+  }
  }else throw Error('Unknown review type.');
  parentPort.postMessage({ok:true,data:result});
 }catch{
