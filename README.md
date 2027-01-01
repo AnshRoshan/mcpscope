@@ -82,7 +82,7 @@ node tools/blastmap.mjs scan ./fixture-config.json --fail-on high
 
 Use distinct, new output filenames in existing folders; existing files are not overwritten. Predictable output conflicts are rejected before writing. If a later filesystem error occurs, PARTIAL_OUTPUT identifies any newly created outputs and whether they are complete; the two outputs are not an atomic transaction. `--fail-on` is a static heuristic gate: exit 0 if no matching severity and finding coverage is not truncated, 1 on invalid input/operation, 2 when the threshold is reached, 3 when truncated coverage makes the threshold inconclusive. Diff requires matching rules and schema versions; removed fingerprints do not prove remediation. CLI reports and the browser are entirely local.
 
-For three hands-on fictional exercises, see the [Quickstart guide](docs/quickstart.md), or [download fictional example files](docs/examples/README.md) to practice direct file import. For coverage, evidence and metric denominators, see [Interpreting reports](docs/report-interpretation.md).
+For three hands-on fictional exercises, see the [Quickstart guide](docs/quickstart.md), or [download fictional example files](docs/examples/README.md) to practice direct file import. For coverage, evidence and metric denominators, see [Interpreting reports](docs/report-interpretation.md) and [Reusing saved baselines](docs/saved-baselines.md).
 
 ## Limits and trust boundary
 

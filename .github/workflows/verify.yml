@@ -125,5 +125,8 @@ jobs:
       - name: Saved review actual worker round-trip
         run: node --test tests/config-baseline-e2e.browser.test.mjs
 
+      - name: Masked name evidence uncertainty
+        run: node --test tests/masked-name-uncertainty.browser.test.mjs
+
       - name: Verify tracked files are unchanged
         run: git diff --exit-code
