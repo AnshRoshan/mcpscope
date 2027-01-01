@@ -2,9 +2,20 @@ import {useLayoutEffect,useRef,useState} from 'react';
 import {exampleConfig} from '../lib/examples';
 import type {Tool} from '../lib/analysis';
 type Finding={fingerprint:string;ruleId:string;title:string;severity:string;steps:string[];remediation:string};
-type Report={schemaVersion:number;rulesVersion:string;score:number;scoreMath:string;triples:{id:string;resource:string;action:string;origin:string;scope:string;toolName?:string}[];credentialRefs:{server:string;name:string;kind:string}[];findings:Finding[];coverage:{analyzed:string;notAnalyzed:string;inferredServers:number;truncated:boolean;toolSelection?:{wildcardServers:number;namedServers:number;namedEntries:number}}};
+type HttpAuthHints={httpServers:number;headerServers:number;headerEntries:number;oauthHintServers:number;oidcRequestedServers:number};
+type Report={schemaVersion:number;rulesVersion:string;score:number;scoreMath:string;triples:{id:string;resource:string;action:string;origin:string;scope:string;toolName?:string}[];credentialRefs:{server:string;name:string;kind:string}[];findings:Finding[];coverage:{analyzed:string;notAnalyzed:string;inferredServers:number;truncated:boolean;toolSelection?:{wildcardServers:number;namedServers:number;namedEntries:number};httpAuthHints?:HttpAuthHints}};
 type Baseline={schemaVersion:1;rulesVersion:string;score:number;fingerprints:string[];truncated:boolean};
 const BASELINE_LIMIT=1024*1024;
+const countLabel=(n:number,singular:string,plural=singular+'s')=>`${n} ${n===1?singular:plural}`;
+function validatedHttpAuthHints(value:unknown):HttpAuthHints|null{
+ if(!value||typeof value!=='object'||Array.isArray(value))return null;
+ const v=value as Record<string,unknown>;
+ const keys=['httpServers','headerServers','headerEntries','oauthHintServers','oidcRequestedServers'] as const;
+ if(Object.keys(v).length!==keys.length||!keys.every(k=>Object.hasOwn(v,k)&&typeof v[k]==='number'&&Number.isSafeInteger(v[k])&&v[k]>=0))return null;
+ const hints=v as HttpAuthHints;
+ if(hints.headerServers>hints.httpServers||hints.oauthHintServers>hints.httpServers||hints.oidcRequestedServers>hints.httpServers)return null;
+ return hints;
+}
 function baselineProjection(value:unknown):Baseline|null{
  if(!value||typeof value!=='object'||Array.isArray(value))return null;
  const v=value as Record<string,unknown>;const keys=['schemaVersion','rulesVersion','score','fingerprints','truncated'];
@@ -54,6 +65,7 @@ export default function ConfigReview({observedTools,crossCheckUnavailable,crossC
   }catch{if(current()){setBaselineError(failure);setBaselineStatus('');}}
   finally{if(current()){baselineRequest.current=null;setBaselineBusy(false);}}
  }
+ const httpAuthHints=validatedHttpAuthHints(report?.coverage.httpAuthHints);
  const before=new Set(baseline?.fingerprints);const after=new Set(report?.findings.map(f=>f.fingerprint));
  const compatible=!!(baseline&&report&&baseline.schemaVersion===report.schemaVersion&&baseline.rulesVersion===report.rulesVersion);
  const usableName=(name:string)=>!name.includes('[REDACTED]');
@@ -80,6 +92,7 @@ export default function ConfigReview({observedTools,crossCheckUnavailable,crossC
  {report&&<section className="config-results" aria-labelledby="config-results-heading"><div className="page-heading"><div><h1 id="config-results-heading" ref={resultsHeading} tabIndex={-1}>Review results</h1><p>{report.coverage.analyzed}. {report.coverage.notAnalyzed}</p></div></div>
  <div className="summary-strip"><div><span>REVIEW PRIORITY</span><strong>{report.score}/100</strong></div><div><span>RULE HITS</span><strong>{report.findings.length}</strong></div><div><span>DECLARATIONS</span><strong>{report.triples.length}</strong></div><div><span>INFERRED SERVERS</span><strong>{report.coverage.inferredServers}</strong></div></div>
  {report.coverage.toolSelection&&<p className="panel-note">Portable tool selection: {report.coverage.toolSelection.wildcardServers} wildcard servers; {report.coverage.toolSelection.namedServers} named-filter servers ({report.coverage.toolSelection.namedEntries} entries). Names omitted. Filters are not observed tools or verified permissions; capabilities remain unknown.</p>}
+ <p className="panel-note" aria-label="HTTP authentication declaration metadata">{httpAuthHints?<><strong>HTTP declaration metadata:</strong> {countLabel(httpAuthHints.httpServers,'HTTP(S) server')}; {countLabel(httpAuthHints.headerServers,'server')} with headers ({countLabel(httpAuthHints.headerEntries,'entry','entries')}); {countLabel(httpAuthHints.oauthHintServers,'server')} with OAuth hints; {countLabel(httpAuthHints.oidcRequestedServers,'server')} with OIDC requested. Headers may be unrelated to authentication. OAuth hints and requested OIDC are declarations only; actual authentication, credential values and grants were not verified.</>:report.coverage.httpAuthHints===undefined?<>HTTP authentication metadata was not recorded for this review. This does not establish that authentication is absent.</>:<>HTTP authentication metadata was invalid or unavailable. No counts can be established.</>}</p>
  <div className="warning-note">Score is the sum of heuristic rule weights, capped at 100, not a probability of harm. {report.coverage.truncated?'Finding coverage was truncated. ':''}{report.scoreMath}</div>
  <div className="config-actions"><button className="button" onClick={pinBaseline}>Pin as baseline</button><button className="button" aria-expanded={preview} aria-controls="config-export-preview" onClick={()=>setPreview(!preview)}>{preview?'Hide export preview':'Preview redacted report'}</button>{preview&&<button className="button primary" onClick={download}>Download reviewed JSON</button>}</div>
  {baseline&&!compatible&&<div className="panel config-summary"><h2>Configuration drift unavailable</h2><p className="warning-note">Baseline and current review use incompatible schema or rules versions. Load or pin a compatible baseline to compare.</p></div>}{baseline&&compatible&&<div className="panel config-summary"><h2>Configuration drift since baseline</h2><div className="setting-row"><span>New rule fingerprints</span><strong>{[...after].filter(x=>!before.has(x)).length}</strong></div><div className="setting-row"><span>Resolved rule fingerprints</span><strong>{[...before].filter(x=>!after.has(x)).length}</strong></div><div className="setting-row"><span>Priority change</span><strong>{report.score-baseline.score}</strong></div><p className="panel-note">Diff compares static review fingerprints only. A removed rule hit is not proof of remediation. {(baseline.truncated||report.coverage.truncated)?'Coverage was truncated; this comparison is incomplete.':''}</p></div>}

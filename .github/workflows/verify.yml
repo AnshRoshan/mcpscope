@@ -128,5 +128,8 @@ jobs:
       - name: Masked name evidence uncertainty
         run: node --test tests/masked-name-uncertainty.browser.test.mjs
 
+      - name: HTTP configuration hints interface
+        run: node --test tests/http-auth-hints.browser.test.mjs
+
       - name: Verify tracked files are unchanged
         run: git diff --exit-code
