@@ -28,7 +28,15 @@ function httpAuthHints(server,counts){
  if(Object.hasOwn(server,'headers')){
   if(!plain(server.headers))invalid();
   const entries=Object.entries(server.headers);
-  if(entries.length>200||entries.some(([name,value])=>!nonblank(name)||typeof value!=='string'))invalid();
+  if(entries.length>200)invalid();
+  // RFC 9110 field names are case-insensitive tokens. Refuse literal malformed
+  // names/control values and ambiguous case variants instead of counting them.
+  // This does not resolve placeholders or validate actual wire authorization.
+  const seen=new Set();
+  for(const [name,value] of entries){
+   if(!name.length||/[^!#$%&'*+.^_`|~0-9A-Za-z-]/.test(name)||typeof value!=='string'||/[\x00-\x08\x0a-\x1f\x7f]/.test(value))invalid();
+   const key=name.toLowerCase();if(seen.has(key))invalid();seen.add(key);
+  }
   if(entries.length){counts.headerServers++;counts.headerEntries+=entries.length;}
  }
  let oauth=false;

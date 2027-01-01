@@ -50,6 +50,9 @@ test('HTTP(S), legacy SSE, empty headers, OAuth nested and flat fields count onc
 test('known malformed HTTP declaration fields are refused with no input details; bounds apply to headers and scopes',()=>{
  const invalid=[
   {headers:[marker]},{headers:{Authorization:{secret:marker}}},{headers:{' ':marker}},
+  {headers:{'bad field':marker}},{headers:{'X-Field\n':marker}},
+  {headers:{'X-Field':marker+'\r\nX-Other: fake'}},{headers:{'X-Field':marker+'\u0000'}},
+  {headers:{Authorization:marker,authorization:'different'}},
   {headers:Object.fromEntries(Array.from({length:201},(_,i)=>['k'+i,'v']))},
   {oauth:null},{oauth:{}},{oauth:{clientId:[]}},{oauthClientId:''},{oauthScopes:[]},
   {oauthScopes:[1]},{oauthScopes:Array.from({length:201},()=>marker)},
@@ -58,6 +61,9 @@ test('known malformed HTTP declaration fields are refused with no input details;
  for(const fields of invalid){
   assert.throws(()=>scan({mcpServers:{fixture:{url,...fields}}}),{message:'Malformed HTTP header or authorization declaration'});
  }
+ const validHeaders={'X-Nonauth':'value\twith tab','X-Ref':'Bearer ${input:synthetic}','X-Empty':'','X-Custom_Name':'general'};
+ const counts=scan({mcpServers:{fixture:{url,headers:validHeaders}}}).coverage.httpAuthHints;
+ assert.equal(counts.headerEntries,4,'do not reject unresolved placeholders, optional tabs or empty values');
  const maxHeaders=Object.fromEntries(Array.from({length:200},(_,i)=>['k'+i,'v']));
  assert.equal(scan({mcpServers:{fixture:{url,headers:maxHeaders}}}).coverage.httpAuthHints.headerEntries,200);
  const maxServers=Object.fromEntries(Array.from({length:100},(_,i)=>['s'+i,{url}]));
@@ -106,6 +112,8 @@ test('actual loopback worker reports aggregate header/auth evidence with zero co
   assert.ok(!raw.includes(marker));assert.deepEqual(JSON.parse(raw),JSON.parse(JSON.stringify(scan(input))));
   const invalid=await send({mcpServers:{fixture:{...input.mcpServers.fixture,oauth:marker}}});
   assert.equal(invalid.status,400);assert.ok(!(await invalid.text()).includes(marker));
+  const ambiguous=await send({mcpServers:{fixture:{...input.mcpServers.fixture,headers:{Authorization:marker,authorization:'different'}}}});
+  assert.equal(ambiguous.status,400);assert.ok(!(await ambiguous.text()).includes(marker));
   assert.equal(connections,0);assert.equal(requests,0);
  }finally{
   if(app){app.closeAllConnections();await new Promise(resolve=>app.close(resolve));}
