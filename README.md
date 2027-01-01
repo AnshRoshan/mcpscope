@@ -16,8 +16,8 @@ Actual v0.1.0-preview.2 screenshots using fictional example data only.
 
 | Workflow | Evidence |
 | --- | --- |
-| Static configuration review | Declared tool capabilities, credential reference names, heuristic findings, priorities and pinned configuration drift |
-| Captured traffic | Correlated requests and responses with invalid, unresolved and ambiguous IDs clearly identified |
+| Static configuration review | Declared tool capabilities, credential reference names, heuristic findings, priorities, pinned or imported saved-review baselines |
+| Captured traffic | Correlated recorded requests and responses, explicit MCPorter scope import, and invalid/unresolved/ambiguous IDs |
 | Tool schemas and results | JSON Schema 2020-12 definition and retained structured-output checks; duplicate names are flagged |
 | Metrics | Recorded requests, matched and unresolved outcomes, observed durations, and sizes of retained redacted JSON |
 | Surface comparison | Pin snapshots and compare additions, removals, changed properties, root constraints and ambiguous names |
