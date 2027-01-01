@@ -1,0 +1,50 @@
+# Fictional declarations only. Never launch these commands or resolve these variables.
+[mcp_servers."fictional.local"]
+command = 'fictional-runtime'
+args = ["--demo", "FICTIONAL_PRIVATE_ARGUMENT"]
+cwd = 'C:\fictional\FICTIONAL_PRIVATE_PATH'
+enabled = false
+required = true
+environment_id = "FICTIONAL_PRIVATE_ENVIRONMENT"
+startup_readiness = "catalog"
+startup_timeout_sec = 1.5
+tool_timeout_sec = 12
+env_vars = ["FICTIONAL_PRIVATE_PLAIN", { name = "FICTIONAL_PRIVATE_LOCAL", source = "local" }, { name = "FICTIONAL_PRIVATE_REMOTE", source = "remote" }, { name = "FICTIONAL_PRIVATE_UNSPECIFIED" }]
+enabled_tools = []
+disabled_tools = ["fictional.read"]
+default_tools_approval_mode = "prompt"
+
+[mcp_servers."fictional.local".env]
+FICTIONAL_PRIVATE_ENV_KEY = "FICTIONAL_PRIVATE_ENV_VALUE"
+
+[mcp_servers."fictional.local".tools."fictional.read"]
+approval_mode = "writes"
+output_token_limit = 128
+
+[mcp_servers.remote_demo]
+url = "https://example.invalid/FICTIONAL_PRIVATE_ENDPOINT"
+auth = "oauth"
+bearer_token_env_var = "FICTIONAL_PRIVATE_BEARER"
+http_headers_helper = "fictional-helper FICTIONAL_PRIVATE_HELPER"
+http_headers_helper_env_vars = ["FICTIONAL_PRIVATE_HELPER_ENV"]
+http_headers = { "X-Fictional" = "FICTIONAL_PRIVATE_HEADER" }
+env_http_headers = { "x-fictional" = "FICTIONAL_PRIVATE_HEADER_ENV" }
+enabled = true
+required = false
+startup_readiness = "connection"
+enabled_tools = ["fictional.list", "fictional.read"]
+disabled_tools = []
+default_tools_approval_mode = "auto"
+oauth_resource = "https://resource.invalid/FICTIONAL_PRIVATE_RESOURCE"
+scopes = ["FICTIONAL_PRIVATE_SCOPE"]
+
+[mcp_servers.remote_demo.oauth]
+client_id = "FICTIONAL_PRIVATE_CLIENT"
+client_secret = "FICTIONAL_PRIVATE_SYNTHETIC_SECRET"
+callback_url = "http://127.0.0.1/FICTIONAL_PRIVATE_CALLBACK"
+
+[mcp_servers.remote_demo.tools."fictional.list"]
+output_token_limit = 256
+
+[mcp_servers.minimal]
+command = "fictional-unused-command"

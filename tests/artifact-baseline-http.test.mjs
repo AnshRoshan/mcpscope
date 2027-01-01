@@ -96,3 +96,12 @@ test('baseline shares admission, body timeout and worker deadline; no second con
   assert.equal((await send(JSON.stringify(valid()))).status,504,'worker deadline releases shared slot');
  });
 });
+test('actual baseline worker refuses a valid old query-masking artifact, accepts current review',async()=>{
+ const {readFile}=await import('node:fs/promises'),old=await readFile(new URL('./fixtures/static-review-v1.0.0-query.json',import.meta.url),'utf8');
+ await withServer({},async({send})=>{
+  const rejected=await send(old);assert.equal(rejected.status,400);assert.match(JSON.parse(rejected.body).error,/incompatible/i);assert.doesNotMatch(rejected.body,/FICTIONAL_NOT_A_REAL_TOKEN/);
+  const config=JSON.stringify({mcpServers:{fictional:{tools:[{name:'read_email',scope:'https://fixture.invalid/path?access_token=FICTIONAL_NOT_A_REAL_TOKEN'},{name:'send_message',scope:'local'}]}}});
+  const reviewed=await send(config,{},'/api/config-review');assert.equal(reviewed.status,200);assert.doesNotMatch(reviewed.body,/FICTIONAL_NOT_A_REAL_TOKEN/);
+  const accepted=await send(reviewed.body);assert.equal(accepted.status,200);assert.equal(JSON.parse(accepted.body).rulesVersion,'1.0.1');
+ });
+});

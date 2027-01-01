@@ -1,6 +1,5 @@
-import type {Frame} from './analysis';
-
-export type TimingEvidenceFrame=Pick<Frame,'method'|'status'|'durationMs'|'response'>;
+import {matchedToolTiming,type TimingEvidenceFrame} from './matched-tool-timing';
+export type {TimingEvidenceFrame} from './matched-tool-timing';
 export type CaptureTimingSummary={
   retainedFrames:number;
   importedFrames:number|null;
@@ -25,12 +24,12 @@ export function summarizeCaptureTiming(frames:readonly TimingEvidenceFrame[],imp
  let resultRows=0,rpcErrors=0,toolErrors=0;
  const observed:number[]=[];
  for(const f of calls){
-   if(f.response===null||f.response===undefined)continue;
-   if(f.status==='ok')resultRows++;
-   else if(f.status==='error')rpcErrors++;
-   else if(f.status==='tool error')toolErrors++;
-   else continue;
-   if(typeof f.durationMs==='number'&&Number.isFinite(f.durationMs)&&f.durationMs>=0)observed.push(f.durationMs);
+   const match=matchedToolTiming(f);
+   if(!match)continue;
+   if(match.outcome==='result')resultRows++;
+   else if(match.outcome==='rpc-error')rpcErrors++;
+   else toolErrors++;
+   if(match.durationMs!==null)observed.push(match.durationMs);
  }
  const matched=resultRows+rpcErrors+toolErrors;
  observed.sort((a,b)=>a-b);

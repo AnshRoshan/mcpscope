@@ -81,6 +81,9 @@ jobs:
       - name: Verify count-only saved-surface comparison in Node-only package
         run: node --test tests/surface-compare-cli.test.mjs
 
+      - name: Verify portable foreground launcher and readiness checks
+        run: node --test tests/portable-launch.test.mjs
+
       # Browser test must pass against real Chromium. Do not silently skip
       # or download a browser through the test; use the runner's installed Chrome.
       - name: Verify runner's Chrome
@@ -177,6 +180,12 @@ jobs:
 
       - name: Verify documented historical generic batch import
         run: node --test tests/legacy-batch-fixture.browser.test.mjs
+
+      - name: Observed duration distribution
+        run: node --test tests/duration-distribution.browser.test.mjs
+
+      - name: Verify bounded native Codex TOML preflight in the Node-only package
+        run: node --test tests/codex-config-standalone.test.mjs
 
       - name: Verify tracked files are unchanged
         run: git diff --exit-code

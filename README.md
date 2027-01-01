@@ -4,30 +4,9 @@ A local-first workbench for reviewing Model Context Protocol (MCP) configuration
 
 **MCPscope never executes declared MCP commands, connects to configured servers, or replays imported calls.** Designed for a trusted, single-user machine and fictional or authorized sanitized inputs. No accounts, database, API keys, external fonts, analytics or cloud deployment required.
 
-## See the workbench
-
-Actual v0.1.0-preview.2 screenshots using fictional example data only.
-
-![MCPscope configuration review showing six heuristic findings, priority math and one of two matching tool names](docs/images/configuration-review.jpg)
-
-![MCPscope traffic capture showing two matched frames, one pending call and observed durations](docs/images/recorded-traffic.jpg)
-
-## What you can do (current source)
-
-The table describes repository source. The preview.6 ZIP covers explicit MCPorter scoped import, saved-review baseline and [saved capture surface](docs/saved-surfaces.md) import, HTTP declaration hints, [client portability preflight](docs/client-portability.md), [count-only scan automation](docs/cli-automation.md), [offline capture summary CLI](docs/offline-capture-cli.md), [Traffic investigation](docs/traffic-investigation.md), [recorded-call schema evidence](docs/recorded-call-evidence.md), [count-only printable capture handoffs](docs/capture-handoff.md), and [severity-indexed static reports](docs/static-report-handoff.md). Follow the [fictional inventory investigation tutorial](docs/examples/incident-inventory/README.md) with the downloadable fixture. Newer source-only workflows include [two-capture timing comparison](docs/capture-timing-comparison.md), [historical generic JSON-RPC batches](docs/legacy-batch-import.md), [offline saved-surface comparison](docs/offline-surface-compare.md), [retained finding triage](docs/report-interpretation.md), [count-only before/after configuration briefs](docs/comparison-brief.md), and the built-in fictional inventory import draft. These six additions are not included in the preview.6 ZIP; build from source or use a later portable release explicitly containing them.
-
-| Workflow | Evidence |
-| --- | --- |
-| Static configuration review | Declared tool capabilities, credential reference names, retained finding search/filter/sort/paging, priorities, pinned or imported saved-review baselines |
-| Captured traffic | Correlated recorded requests and responses, explicit MCPorter scopes, [offline traffic filters and timing investigation](docs/traffic-investigation.md), [two-capture comparison](docs/capture-timing-comparison.md), and invalid/unresolved/ambiguous IDs |
-| Tool schemas and results | JSON Schema 2020-12 definition checks, request-time input verdicts, output review notes, and explicit unresolved catalog evidence; duplicate or masked names cannot establish a schema identity |
-| Metrics | Recorded requests, matched and unresolved outcomes, observed durations, and sizes of retained redacted JSON |
-| Surface comparison | Pin snapshots and compare additions, removals, changed properties, root constraints and ambiguous names |
-| Reports | Preview/download redacted JSON and count-only printable capture HTML; offline CLI summaries and severity-indexed static configuration print reports |
-
 ## Quick start (portable preview)
 
-**[Download MCPscope v0.1.0-preview.6](https://github.com/AnshRoshan/mcpscope/releases/download/v0.1.0-preview.6/MCPscope-v0.1.0-preview.6.zip)** (267 KB).
+**[Download the portable preview from GitHub Releases](https://github.com/AnshRoshan/mcpscope/releases)**. Pick the newest published prerelease containing a named `MCPscope-vX.Y.Z-preview.N.zip` asset. The GitHub “Latest” badge can exclude prereleases; use the Releases list, not an automatically generated “Source code” archive.
 
 1. Install [Node.js 24 or newer](https://nodejs.org/) if needed.
 2. Extract the named portable ZIP into a new folder. The automatically generated GitHub “Source code” ZIP is not the runnable package.
@@ -40,7 +19,36 @@ The table describes repository source. The preview.6 ZIP covers explicit MCPorte
 
 5. Open **http://127.0.0.1:4317** and load the fictional configuration example. Stop the server with Ctrl+C.
 
-No Bun, npm install, database, API keys or accounts are required for the portable preview. The v0.1.0-preview.6 source passed the full verification gate on Windows, Ubuntu and macOS; the exact published ZIP was independently smoke-tested on Windows and Linux x86-64. The [release page](https://github.com/AnshRoshan/mcpscope/releases/tag/v0.1.0-preview.6) includes the asset SHA-256 for integrity verification.
+No Bun, npm install, database, API keys or accounts are required for the portable preview. Each published release note records its exact version, supported workflows, verification results and SHA-256 for the downloadable asset. Check the release note rather than assuming an older ZIP contains current-source features. If the extracted ZIP contains `launch.mjs`, the optional [foreground launcher](docs/portable-launch.md) can check readiness (`node launch.mjs --check`) or start on a chosen unused loopback port. The direct server command remains available.
+
+## See the workbench
+
+Actual screenshots from the published **v0.1.0-preview.6** Node-only portable ZIP, using the [fictional inventory investigation fixture](docs/examples/incident-inventory/README.md). The screenshots reflect the released package, not newer source-only features.
+
+**Static configuration review**
+
+![Static review results with a 22 out of 100 heuristic priority, two rule indicators and a capture-name cross-check matching two of three names](docs/images/configuration-review.jpg)
+
+**Recorded traffic investigation**
+
+![Traffic filtered to three recorded tool calls of at least 30 milliseconds, sorted slowest first at 160, 50 and 30 milliseconds, with schema notes and unverified evidence distinguished](docs/images/recorded-traffic.jpg)
+
+**Recorded call evidence**
+
+![Frame four shows a result was received, request arguments match the observed schema, and result content is not confirmed because the catalog changed before the response](docs/images/recorded-call-evidence.jpg)
+
+## What you can do (current source)
+
+The table describes current source. Published portable previews may differ; consult the notes on your chosen [release](https://github.com/AnshRoshan/mcpscope/releases) for included workflows. For a reproducible exercise, use the [fictional inventory investigation tutorial](docs/examples/incident-inventory/README.md) and its downloadable fixture. Recent source enhancements include [two-capture timing comparison](docs/capture-timing-comparison.md), [historical generic JSON-RPC batches](docs/legacy-batch-import.md), [offline saved-surface comparison](docs/offline-surface-compare.md), [retained finding triage](docs/report-interpretation.md), [count-only before/after configuration briefs](docs/comparison-brief.md), the built-in fictional inventory import draft, and the explicit request-input verdict breakdown in [count-only capture handoff](docs/capture-handoff.md). Newer source also includes [observed-duration bands](docs/capture-timing-comparison.md), [schema-review filters](docs/recorded-call-evidence.md), [native Codex MCP TOML inventory](docs/codex-config.md), the foreground launcher, and updated masking with [scanner rules compatibility](docs/saved-baselines.md). These may require building from source until a named portable release explicitly includes them.
+
+| Workflow | Evidence |
+| --- | --- |
+| Static configuration review | Declared tool capabilities, credential reference names, retained finding search/filter/sort/paging, priorities, pinned or imported saved-review baselines |
+| Captured traffic | Correlated recorded requests and responses, explicit MCPorter scopes, [offline traffic filters and timing investigation](docs/traffic-investigation.md), [two-capture comparison](docs/capture-timing-comparison.md), and invalid/unresolved/ambiguous IDs |
+| Tool schemas and results | JSON Schema 2020-12 definition checks, request-time input verdicts, output review notes, and explicit unresolved catalog evidence; duplicate or masked names cannot establish a schema identity |
+| Metrics | Recorded requests, matched and unresolved outcomes, observed durations, and sizes of retained redacted JSON |
+| Surface comparison | Pin snapshots and compare additions, removals, changed properties, root constraints and ambiguous names |
+| Reports | Preview/download redacted JSON and count-only printable capture HTML, including request-input verdict counts when reported; offline CLI summaries, printable static reviews and before/after briefs |
 
 ## Quick start (build from source)
 
@@ -110,7 +118,7 @@ bun install --frozen-lockfile --ignore-scripts
 bun run verify
 ```
 
-The full gate runs unit tests, TypeScript, both production bundles, actual local HTTP boundary and worker checks, offline CLI checks, isolated Node-only package verification and real Chromium acceptance. Set `CHROME_PATH` to an already-installed Chromium-family browser if necessary; the tests do not download a browser, use real data, or contact configured MCP servers. Windows local acceptance includes desktop and compact mobile viewports, sample workflows, export equality and clearing, stale file reads, request limits, schema checks, and absence of outbound page requests. The v0.1.0-preview.6 full gate passed on hosted Windows, Ubuntu and macOS. The exact published ZIP was independently smoke-tested on Windows and Linux x86-64.
+The full gate runs unit tests, TypeScript, the browser and isolated worker bundles, actual local HTTP boundary and worker checks, offline CLI checks, isolated Node-only package verification and real Chromium acceptance. Set `CHROME_PATH` to an already-installed Chromium-family browser if necessary; the tests do not download a browser, use real data, or contact configured MCP servers. Windows local acceptance includes desktop and compact mobile viewports, sample workflows, export equality and clearing, stale file reads, request limits, schema checks, and absence of outbound page requests. Published release notes identify which source commit and portable ZIP were verified on each platform; they are the record of each release, not a claim about untested current source.
 
 For contributor guidance, see [Contributing](docs/CONTRIBUTING.md).
 

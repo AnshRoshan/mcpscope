@@ -35,3 +35,33 @@ test('loopback UI and integrated review endpoints',async()=>{
   assert.equal(scannerResponse.status,200);assert.ok(!(await scannerResponse.text()).includes('SYNTHETIC_HTTP_STATIC_SCOPE'));
  }finally{app.closeAllConnections();await new Promise(resolve=>app.close(resolve));}
 });
+
+test('actual review workers mask query credentials and name prefixes before bounding output; marker identities remain uncertain',async()=>{
+ const app=await start(0),base='http://127.0.0.1:'+app.address().port;
+ const send=(path,value)=>fetch(base+path,{method:'POST',headers:{'content-type':'application/json',origin:base},body:JSON.stringify(value)});
+ const url='https://fixture.invalid/path?api%5Fkey=SYNTHETIC_QUERY_SECRET&view=public';
+ const safe='https://fixture.invalid/path?view=public';
+ const marker='[REDACTED KEY 2]',secret='sk-SYNTHETIC_NAME_TOKEN_12345';
+ const rows=[{jsonrpc:'2.0',id:1,method:'tools/list'},
+  {jsonrpc:'2.0',id:1,result:{tools:[{name:marker,inputSchema:{type:'object'},outputSchema:{type:'object',properties:{count:{type:'integer'}}}}]}},
+  {jsonrpc:'2.0',id:2,method:'tools/call',params:{name:marker,arguments:{resource:url,safe,headers:[['authorization','SYNTHETIC_SHORT_HEADER']]}}},
+  {jsonrpc:'2.0',id:2,result:{structuredContent:{count:'bad',url}}}];
+ try{
+  for(const format of [undefined,'mcporter']){
+   const limit=format?48:80,prefix='x'.repeat(limit-10);
+   const text=format?rows.map((row,i)=>JSON.stringify({...row,_meta:{dir:i%2?'recv':'send',server:'fixture',ts:'2027-01-01T00:00:00.000Z'}})).join('\n'):JSON.stringify(rows);
+   const res=await send('/api/capture',{name:prefix+secret,text,...(format?{format}:{})});
+   assert.equal(res.status,200);const value=await res.json(),cap=format?value.captures[0]:value;
+   assert.equal(cap.name,prefix+'[REDACTED]'+(format?' / server-1 / send':''));
+   assert.equal(cap.frames[1].status,'ok');
+   assert.equal(cap.frames[1].request.params.arguments.resource,'[REDACTED]');
+   assert.equal(cap.frames[1].request.params.arguments.safe,safe);
+   assert.equal(cap.inputReviews[0].reason,'masked-evidence');
+   assert.equal(cap.resultIssues.length,1);assert.match(cap.resultIssues[0].message,/masked tool name/);
+   assert.doesNotMatch(JSON.stringify(value),/sk-SYNTHETIC|SYNTHETIC_QUERY_SECRET|SYNTHETIC_SHORT_HEADER/);
+  }
+  const response=await send('/api/config-review',{mcpServers:{fixture:{url,headers:{'x-api-key':'SYNTHETIC_HEADER_SECRET'},oauth:{clientId:'SYNTHETIC_CLIENT_ID'},tools:[{name:'read_note',scope:url},{name:marker}]}}});
+  assert.equal(response.status,200);const report=await response.json();assert.equal(report.triples[0].scope,'[REDACTED]');assert.equal(report.triples[1].toolName,undefined);
+  assert.doesNotMatch(JSON.stringify(report),/SYNTHETIC_QUERY_SECRET|SYNTHETIC_HEADER_SECRET|SYNTHETIC_CLIENT_ID/);
+ }finally{app.closeAllConnections();await new Promise(resolve=>app.close(resolve));}
+});

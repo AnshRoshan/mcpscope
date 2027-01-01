@@ -11,9 +11,9 @@ const root=fileURLToPath(new URL('./',import.meta.url));
 const manifestName='FILES.sha256.json';
 const required=[
  'server.mjs','index.html','dist/main.js','review-worker.mjs',
- 'src/app/globals.css','tools/blastmap.mjs','tools/capture-review.mjs','tools/surface-compare.mjs','tools/comparison-brief.mjs','tools/engine.mjs','tools/artifact.mjs','tools/client-portability.mjs',
+ 'src/app/globals.css','tools/blastmap.mjs','tools/capture-review.mjs','tools/surface-compare.mjs','tools/comparison-brief.mjs','tools/engine.mjs','tools/artifact.mjs','tools/client-portability.mjs','tools/codex-config-client.mjs','tools/codex-config-worker.mjs',
  'src/lib/redaction.mjs','LICENSE','THIRD-PARTY-NOTICES.json',
- 'START-HERE.md','verify-package.mjs'
+ 'START-HERE.md','verify-package.mjs','launch.mjs'
 ];
 const validPath=path=>path.length<=512&&path.split('/').every(part=>
  /^[A-Za-z0-9_.-]+$/.test(part)&&part!=='.'&&part!=='..'&&!part.endsWith('.'));

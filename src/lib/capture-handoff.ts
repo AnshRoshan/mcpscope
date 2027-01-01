@@ -1,4 +1,5 @@
 import type {Frame,SurfaceCoverage} from './analysis';
+import type {CallSchemaEvidence} from './schema-evidence-view';
 
 // Structural subset of an already validated, single imported capture. Never pass
 // user-selected visible rows: frameCount describes all retained at import.
@@ -7,11 +8,34 @@ export type CaptureHandoffSource={
  tools:readonly unknown[];anomalies:readonly unknown[];
  inspection:{violations:readonly unknown[];findings:readonly unknown[]};
  resultIssues:readonly unknown[];
+ // The app has already projected bounded worker inputReviews to this allowlist.
+ schemaEvidence?:readonly CallSchemaEvidence[];
 };
 type HandoffFrame=Pick<Frame,'ordinal'|'method'|'status'|'durationMs'|'response'>;
 const fail=()=>{throw Error('Capture evidence is inconsistent or outside supported bounds.');};
 const count=(n:unknown,max:number):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<=max;
 const list=(value:unknown,max:number):value is readonly unknown[]=>Array.isArray(value)&&value.length<=max;
+
+// Count only explicit request-time input verdicts attributable to retained calls.
+// Omitted/invalid evidence is unavailable, never a fabricated zero/pass/skip.
+// A partial retained frame list can legitimately omit reviewed call ordinals.
+function retainedInputCounts(evidence:unknown,frameOrdinals:Set<number>,toolOrdinals:Set<number>,frameCount:number){
+ if(!Array.isArray(evidence)||evidence.length>1000)return null;
+ const seen=new Set<number>(),totals={valid:0,invalid:0,skipped:0};
+ for(const row of evidence){
+  if(!row||typeof row!=='object'||!count(row.ordinal,frameCount-1)||seen.has(row.ordinal))return null;
+  seen.add(row.ordinal);
+  if(!frameOrdinals.has(row.ordinal))continue;
+  if(!toolOrdinals.has(row.ordinal))return null;
+  if(row.input===undefined)continue;
+  if(typeof row.input!=='string'||!Object.hasOwn(totals,row.input)||
+     (row.input!=='skipped'&&row.catalog!=='observed')||
+     !['observed','ambiguous','unobserved','unknown'].includes(row.catalog))return null;
+  totals[row.input as keyof typeof totals]++;
+ }
+ const reported=totals.valid+totals.invalid+totals.skipped;
+ return reported?{...totals,reported,unreported:toolOrdinals.size-reported}:null;
+}
 
 // Output is constructed from compile-time fixed text, finite integer counts and
 // fixed enum branches only. No capture strings, time values, identifiers, names,
@@ -24,7 +48,7 @@ export function renderCaptureHandoff(capture:CaptureHandoffSource,frames:readonl
     !capture.inspection||!list(capture.inspection.violations,100000)||!list(capture.inspection.findings,100000)||!list(capture.resultIssues,100000)||
     (capture.surfaceObserved?capture.surfaceCoverage==='unknown':capture.surfaceCoverage==='observed'||capture.tools.length>0))return fail();
  const outcomes={ok:0,error:0,'tool error':0,pending:0,ambiguous:0,invalid:0,notification:0};
- const ordinals=new Set<number>();let timed=0,toolRequests=0;
+ const ordinals=new Set<number>(),toolOrdinals=new Set<number>();let timed=0,toolRequests=0;
  for(const frame of frames){
   if(!frame||!count(frame.ordinal,capture.frameCount-1)||ordinals.has(frame.ordinal)||typeof frame.method!=='string'||typeof frame.status!=='string'||!Object.hasOwn(outcomes,frame.status))return fail();
   ordinals.add(frame.ordinal);
@@ -34,16 +58,18 @@ export function renderCaptureHandoff(capture:CaptureHandoffSource,frames:readonl
   if(frame.durationMs!==null&&(!matched||typeof frame.durationMs!=='number'||!Number.isFinite(frame.durationMs)||frame.durationMs<0))return fail();
   outcomes[status]++;
   if(matched&&frame.durationMs!==null)timed++;
-  if(status!=='notification'&&frame.method==='tools/call')toolRequests++;
+  if(status!=='notification'&&frame.method==='tools/call'){toolRequests++;toolOrdinals.add(frame.ordinal);}
  }
  const matches=outcomes.ok+outcomes.error+outcomes['tool error'];
  const unresolved=outcomes.pending+outcomes.ambiguous+outcomes.invalid;
  const requests=matches+unresolved,partial=frames.length!==capture.frameCount;
+ const inputReviews=retainedInputCounts(capture.schemaEvidence,ordinals,toolOrdinals,capture.frameCount);
  const surfaceLabel=capture.surfaceCoverage==='pagination-observed'?'Pagination observed; a complete catalog is not established.':capture.surfaceObserved?'A catalog was observed; completeness and current validity were not established.':'No catalog was observed in the capture.';
  const checklist=[
   ...(partial?['Collect or restore omitted frame rows before reading this as a summary of the complete imported scope.']:[]),
   ...(unresolved?['Review unresolved, ambiguous and invalid correlations in the original trusted local workspace.']:[]),
   ...(outcomes.error+outcomes['tool error']?['Review matched error responses with an authorized reviewer; no cause or remediation is established here.']:[]),
+  ...(inputReviews&&(inputReviews.invalid||inputReviews.skipped||inputReviews.unreported)?['Review invalid, skipped or unreported request-input evidence privately before drawing schema conclusions.']:[]),
   ...(matches>timed?['Review timing coverage before interpreting performance; no latency measurements are shared here.']:[]),
   ...(!capture.surfaceObserved?['Collect catalog evidence from an authorized source before comparing tool coverage.']:capture.surfaceCoverage==='pagination-observed'?['Review pagination and collect missing catalog pages from an authorized source.']:['Confirm any current tool catalog independently before acting on observed definitions.']),
   ...(capture.anomalies.length+capture.inspection.violations.length+capture.inspection.findings.length+capture.resultIssues.length?['Inspect the original protocol, schema and heuristic notes privately; the counts do not establish severity or unique failing calls.']:[]),
@@ -81,6 +107,9 @@ footer{font-size:.82em;color:#3f5764;border-top:1px solid #cbd4d6;padding:8px 0}
 <section aria-labelledby="outcome"><h2 id="outcome">Request and notification outcomes</h2>
 <dl><div><dt>Matched protocol success</dt><dd>${outcomes.ok}</dd></div><div><dt>Matched RPC error</dt><dd>${outcomes.error}</dd></div><div><dt>Matched tool error</dt><dd>${outcomes['tool error']}</dd></div><div><dt>Pending / without a matched response</dt><dd>${outcomes.pending}</dd></div><div><dt>Ambiguous correlation</dt><dd>${outcomes.ambiguous}</dd></div><div><dt>Invalid request ID</dt><dd>${outcomes.invalid}</dd></div><div><dt>Notification rows (not requests)</dt><dd>${outcomes.notification}</dd></div><div><dt>Tool-call request rows (subset)</dt><dd>${toolRequests}</dd></div></dl>
 <p class="muted">Protocol success is not evidence of valid output, safe execution or permission. Unmatched rows are not counted as confirmed errors.</p></section>
+<section aria-labelledby="input-review"><h2 id="input-review">Recorded request-input review</h2>
+${inputReviews?`<p><strong>Explicit request-input reviews: ${inputReviews.reported} of ${toolRequests} retained tool-call request rows.</strong></p><dl><div><dt>Valid input verdicts</dt><dd>${inputReviews.valid}</dd></div><div><dt>Invalid input verdicts</dt><dd>${inputReviews.invalid}</dd></div><div><dt>Skipped input reviews</dt><dd>${inputReviews.skipped}</dd></div><div><dt>Retained calls without a reported verdict</dt><dd>${inputReviews.unreported}</dd></div></dl>`:`<p><strong>Request-input verdicts not reported.</strong> ${toolRequests?'No explicit verdicts were attributable to these retained tool-call request rows.':'No retained tool-call request rows to summarize.'}</p>`}
+<p class="muted">Only actual request-time input verdicts from retained call rows are counted. Skipped or unreported inputs do not establish a match or violation. A valid input verdict pertains to the retained argument evidence and eligible schema, not protocol success, valid output, safe execution or permissions.</p></section>
 <section aria-labelledby="observations"><h2 id="observations">Imported inspection and catalog notes</h2>
 <dl><div><dt>Observed definition entries (not unique tools)</dt><dd>${capture.tools.length}</dd></div><div><dt>Protocol anomaly notes</dt><dd>${capture.anomalies.length}</dd></div><div><dt>Definition inspection violations</dt><dd>${capture.inspection.violations.length}</dd></div><div><dt>Heuristic capability findings</dt><dd>${capture.inspection.findings.length}</dd></div><div><dt>Output review notes (may include skips)</dt><dd>${capture.resultIssues.length}</dd></div></dl>
 <p class="muted">These counts come from the imported scope, not the visible or retained subset; multiple notes can refer to a single definition or call. Absence of a note does not establish safety or schema conformance.</p></section>

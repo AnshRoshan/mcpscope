@@ -37,3 +37,10 @@ test('ordinary added/removed/schema drift and unchanged identity remain visible 
  const changes=compare([tool(a),tool('ordinary'),tool('gone'),tool('same')],[tool(b),tool('ordinary','string'),tool('added'),tool('same')]);assertAmbiguous(changes,1,1);
  assert.ok(changes.some(c=>c.tool==='gone'&&c.kind==='removed'&&c.breaking));assert.ok(changes.some(c=>c.tool==='added'&&c.kind==='added'&&!c.breaking));assert.ok(changes.some(c=>c.tool==='ordinary'&&c.kind==='schema'&&c.breaking));assert.ok(!changes.some(c=>c.tool==='same'));
 });
+
+test('all generated marker shapes are excluded from per-tool group identity',()=>{
+ for(const read of [parse,recorded]){
+  const out=read([...call(1,'[REDACTED KEY 2]'),...call(2,'prefix_[REDACTED KEY]_suffix'),...call(3,'ordinary')]);
+  assert.deepEqual(summarizeToolMetrics(out.frames).map(x=>x.tool),['ordinary']);
+ }
+});

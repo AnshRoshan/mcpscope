@@ -25,3 +25,15 @@ test('ordinary apostrophe prose and ordinary URL unchanged; multiple credential 
   const urls="https://fixture:fake@fixture.invalid/A'B?value=SYNTHETIC_ONE https://fixture:fake@fixture.invalid/C'D?value=SYNTHETIC_TWO";
   assert.equal(redactText(urls),'[REDACTED] [REDACTED]');
 });
+
+test('known URL query credential keys are masked before output truncation, including encoded names',()=>{
+ for(const key of ['access_token','API_KEY','api%5Fkey','%63lientSecret','refreshToken','password']){
+  const uri="https://fixture.invalid/O'Brien?view=public&"+key+'=SYNTHETIC_QUERY_VALUE#SYNTHETIC_FRAGMENT';
+  assert.equal(redactText(uri),'[REDACTED]');
+  assert.equal(redactText('before '+uri+' after'),'before [REDACTED] after');
+ }
+ const safe='https://fixture.invalid/?not_token=abc&token_count=5#token=fragment';
+ assert.equal(redactText(safe),safe);
+ assert.equal(redactText('https://fixture.invalid/?%ZZ=ordinary'),'https://fixture.invalid/?%ZZ=ordinary');
+ assert.equal(redactText('ordinary access_token=example prose'),'ordinary access_token=example prose');
+});

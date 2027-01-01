@@ -10,6 +10,12 @@ function bound(root){
  while(stack.length){const [x,depth]=stack.pop();if(++count>50000||depth>32)throw Error('Input structure exceeds review limits.');
  if(x&&typeof x==='object'){const values=Object.values(x);if(values.length>2000)throw Error('Input contains too many child fields.');for(const v of values)stack.push([v,depth+1]);}}
 }
+// Mask the entire name before truncating. Preserve existing expansion of
+// short names into full placeholders, while keeping saved-capture labels bounded.
+function captureLabel(name,limit,suffix=''){
+ const masked=String(redact(name));
+ return masked.slice(0,name.length<=limit?160-suffix.length:limit)+suffix;
+}
 try{
  let result;
  if(workerData.kind==='config'){
@@ -39,14 +45,14 @@ try{
     toolCount+=capture.tools.length;if(toolCount>1000)throw Error('Capture tool limit exceeded.');
     const compileOutput=createOutputSchemaCompiler();
     const provenance={format:'mcporter',server:scope.server,initiator:scope.initiator,sessionContinuity:normalized.sessionContinuity,lifecycleCount:lifecycleCounts.get(scope.server)||0};
-    return {name:String(redact(name.slice(0,48)))+' / '+scope.server+' / '+scope.initiator,...capture,inspection:redact(inspectTools(capture.tools,compileOutput)),resultIssues:redact(inspectResults(capture.frames,capture.tools,schemaEvidence,compileOutput)),inputReviews:inspectInputs(capture.frames,capture.tools,schemaEvidence),provenance};
+    return {name:captureLabel(name,48,' / '+scope.server+' / '+scope.initiator),...capture,inspection:redact(inspectTools(capture.tools,compileOutput)),resultIssues:redact(inspectResults(capture.frames,capture.tools,schemaEvidence,compileOutput)),inputReviews:inspectInputs(capture.frames,capture.tools,schemaEvidence),provenance};
    });
    result={kind:'mcporter-scopes',captures};
   }else{
   // parseCapture independently enforces the input limits and redacts before retaining.
   const {schemaEvidence,...capture}=parseCapture(text);bound(capture);
   const compileOutput=createOutputSchemaCompiler();
-  result={name:String(redact(name.slice(0,80))),...capture,inspection:redact(inspectTools(capture.tools,compileOutput)),resultIssues:redact(inspectResults(capture.frames,capture.tools,schemaEvidence,compileOutput)),inputReviews:inspectInputs(capture.frames,capture.tools,schemaEvidence)};
+  result={name:captureLabel(name,80),...capture,inspection:redact(inspectTools(capture.tools,compileOutput)),resultIssues:redact(inspectResults(capture.frames,capture.tools,schemaEvidence,compileOutput)),inputReviews:inspectInputs(capture.frames,capture.tools,schemaEvidence)};
   }
   // Inspection and result validation can amplify retained evidence. Apply the same final cap to either capture format before transferring it to the HTTP process.
   bound(result);

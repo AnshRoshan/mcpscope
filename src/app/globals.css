@@ -124,3 +124,32 @@ dialog.modal-backdrop::backdrop,dialog.drawer-backdrop::backdrop{background:tran
 .import-modal .field-head{flex-wrap:wrap;gap:6px 12px}
 .import-modal .capture-sample{min-height:32px;white-space:normal;text-align:left}
 @media(max-width:680px){.import-modal .capture-sample{min-height:44px}}
+/* Fixed-band observed duration counts; native meters obey the local CSP and are decorative. */
+.duration-dist{margin:0 16px 14px;border:1px solid var(--line);border-radius:5px;min-width:0;background:var(--bg)}
+.duration-dist summary{padding:10px 12px;cursor:pointer;font-weight:700;color:var(--blue)}
+.duration-dist__intro,.duration-dist__note{padding:0 12px}
+.duration-dist__controls{padding:4px 12px 6px;display:grid;min-width:0;grid-template-columns:minmax(0,130px) minmax(0,260px);align-items:center;gap:8px}
+.duration-dist__controls label{font-weight:600}
+.duration-dist__coverage{padding:0 12px}
+.duration-dist__table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}
+.duration-dist__table caption{text-align:left;padding:8px 12px;color:#b7c6d3}
+.duration-dist__table th,.duration-dist__table td{text-align:left;padding:6px 10px;border-top:1px solid var(--line);vertical-align:middle;overflow-wrap:anywhere;min-width:0}
+.duration-dist__table th:first-child{width:44%}
+.duration-dist__table tbody th{font-weight:500;color:#b7c6d3}
+.duration-dist__count{display:block;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
+.duration-dist__meter{display:block;width:100%;height:10px;accent-color:var(--blue)}
+.duration-dist__meter::-webkit-meter-bar{background:var(--panel);border:0;border-radius:2px}
+.duration-dist__meter::-webkit-meter-optimum-value{background:var(--blue);border-radius:2px}
+.duration-dist__meter::-moz-meter-bar{background:var(--blue);border-radius:2px}
+.duration-dist__missing{background:var(--panel)}
+.duration-dist__note{padding-top:8px;padding-bottom:7px}
+@media(max-width:680px){.duration-dist{margin:0 6px 10px}.duration-dist summary{padding:8px}.duration-dist__intro,.duration-dist__note,.duration-dist__coverage{padding-left:8px;padding-right:8px}.duration-dist__controls{grid-template-columns:minmax(0,1fr);gap:4px;padding-left:8px;padding-right:8px}.duration-dist__table caption{padding-left:8px;padding-right:8px}.duration-dist__table th,.duration-dist__table td{padding:6px 4px}}
+
+
+/* Evidence filters are local to the selected capture and never truncate its review totals. */
+.schema-evidence__head{align-items:flex-start}
+.schema-evidence__picker{width:min(100%,360px);flex:0 1 360px;grid-template-columns:minmax(0,auto) minmax(0,1fr)}
+.schema-evidence__picker select{width:100%;min-width:0}
+.schema-evidence__picker .schema-evidence__filter-help{grid-column:1/-1;margin:0 0 4px;overflow-wrap:anywhere}
+.schema-evidence__picker select:disabled{opacity:.64;cursor:not-allowed}
+@media(max-width:680px){.schema-evidence__picker{width:100%;flex:auto;grid-template-columns:minmax(0,1fr);gap:5px}.schema-evidence__picker .schema-evidence__position{text-align:left}}

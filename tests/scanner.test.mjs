@@ -38,3 +38,11 @@ test('cross-check preserves full explicit name and omits masked or truncated ide
  assert.equal(report.triples[1].toolName,undefined);assert.equal(report.triples[2].toolName,undefined);
  assert.ok(!JSON.stringify(report).includes(token));
 });
+
+test('scanner masks known URL query credentials and omits literal masked-key identities',()=>{
+ const url='https://fixture.invalid/?api%5Fkey=SYNTHETIC_QUERY_SECRET';
+ const report=scan({mcpServers:{fixture:{tools:[{name:'ordinary',scope:url},{name:'[REDACTED KEY 2]'}]}}});
+ assert.equal(report.triples[0].scope,'[REDACTED]');
+ assert.equal(report.triples[1].toolName,undefined);
+ assert.ok(!JSON.stringify(report).includes('SYNTHETIC_QUERY_SECRET'));
+});

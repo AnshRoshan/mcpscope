@@ -1,6 +1,7 @@
 import {useLayoutEffect,useRef,useState} from 'react';
 import {exampleConfig} from '../lib/examples';
 import type {Tool} from '../lib/analysis';
+import {hasMaskedMarker} from '../lib/redaction.mjs';
 import {reviewPortability,type PortabilityReport} from '../../tools/client-portability.mjs';
 import ConfigFindings,{type Finding} from './config-findings';
 type HttpAuthHints={httpServers:number;headerServers:number;headerEntries:number;oauthHintServers:number;oidcRequestedServers:number};
@@ -85,7 +86,7 @@ export default function ConfigReview({observedTools,crossCheckUnavailable,crossC
  const httpAuthHints=validatedHttpAuthHints(report?.coverage.httpAuthHints);
  const before=new Set(baseline?.fingerprints);const after=new Set(report?.findings.map(f=>f.fingerprint));
  const compatible=!!(baseline&&report&&baseline.schemaVersion===report.schemaVersion&&baseline.rulesVersion===report.rulesVersion);
- const usableName=(name:string)=>!name.includes('[REDACTED]');
+ const usableName=(name:string)=>!hasMaskedMarker(name);
  const declared=new Set(report?.triples.flatMap(t=>t.origin==='declared'&&typeof t.toolName==='string'&&usableName(t.toolName)?[t.toolName]:[]));
  const allNames=observedTools.map(t=>t.name).filter((name):name is string=>typeof name==='string'&&Boolean(name));
  const omittedNames=allNames.filter(name=>!usableName(name)).length;const names=[...new Set(allNames.filter(usableName))];

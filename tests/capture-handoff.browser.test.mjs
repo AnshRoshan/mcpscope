@@ -32,7 +32,7 @@ test('count-only handoff renders directly as a portable HTML file and printable 
    await page.goto(pathToFileURL(file).href);
    assert.equal(await page.getByRole('heading',{level:1}).count(),1);
    assert.equal(await page.getByRole('main').count(),1);
-   assert.equal(await page.getByRole('region').count(),4);
+   assert.equal(await page.getByRole('region').count(),5);
    assert.match(await page.locator('#coverage + p').textContent(),/Partial retained rows.*3 of 5/);
    assert.equal(await page.locator('img,script,iframe,link,form').count(),0);
    assert.equal(await page.evaluate(()=>globalThis.BAD),undefined);
@@ -57,10 +57,11 @@ test('actual capture import offers an exact count-only preview and downloads the
  const marker='SYNTHETIC_PRIVATE_CAPTURE_HANDOFF_CANARY';
  const markup='<img src="https://fixture.invalid/'+marker+'" onerror="globalThis.BAD=true">';
  const records=[
-  {tools:[{name:marker,inputSchema:{type:'object'},outputSchema:{type:'object'},description:markup}]},
-  {timestamp:'2027-01-01T00:00:00.000Z',message:{jsonrpc:'2.0',id:marker,method:'tools/call',params:{name:marker,arguments:{private:markup}}}},
+  {tools:[{name:marker,inputSchema:{type:'object',required:['quantity'],properties:{quantity:{type:'integer'}}},outputSchema:{type:'object'},description:markup}]},
+  {timestamp:'2027-01-01T00:00:00.000Z',message:{jsonrpc:'2.0',id:marker,method:'tools/call',params:{name:marker,arguments:{quantity:2,private:markup}}}},
   {timestamp:'2027-01-01T00:00:00.125Z',message:{jsonrpc:'2.0',id:marker,result:{structuredContent:{private:marker}}}},
-  {jsonrpc:'2.0',id:2,method:'tools/call',params:{name:marker}},
+  {jsonrpc:'2.0',id:2,method:'tools/call',params:{name:marker,arguments:{quantity:'invalid'}}},
+  {jsonrpc:'2.0',id:3,method:'tools/call',params:{name:marker+'unknown',arguments:{private:marker}}},
   {jsonrpc:'2.0',method:'notifications/'+marker,params:{private:marker}}
  ];
  try{
@@ -89,15 +90,20 @@ test('actual capture import offers an exact count-only preview and downloads the
    await page.getByRole('heading',{name:'Traffic',exact:true}).waitFor();
    assert.ok((await page.locator('body').textContent()).includes(marker),'fictional identity was actually imported');
    await page.getByLabel('Filter traffic').fill('status:not-a-real-status');
-   assert.match(await page.locator('.row-count').textContent(),/0 \/ 3 rows/);
+   assert.match(await page.locator('.row-count').textContent(),/0 \/ 4 rows/);
    const open=page.getByRole('button',{name:'Preview export'});await open.focus();await page.keyboard.press('Enter');
    const jsonDialog=page.getByRole('dialog',{name:'Preview redacted export'});
    const original=await jsonDialog.getByLabel('Exact redacted JSON').textContent();
-   const originalJson=JSON.parse(original);assert.equal(originalJson.frames.length,3);assert.ok(original.includes(marker),'the ordinary JSON remains diagnostically detailed');
+   const originalJson=JSON.parse(original);assert.equal(originalJson.frames.length,4);assert.ok(original.includes(marker),'the ordinary JSON remains diagnostically detailed');
    await jsonDialog.getByRole('button',{name:'Preview count-only HTML'}).click();
    const handoff=page.getByRole('dialog',{name:'Preview count-only HTML'});await handoff.waitFor();
    const preview=await handoff.getByLabel('Exact handoff text').textContent();
-   assert.match(preview,/3 of 3/);assert.match(preview,/Request rows: 2/);assert.match(preview,/Matched request rows: 1/);assert.match(preview,/Notification rows \(not requests\): 1/);
+   assert.match(preview,/4 of 4/);assert.match(preview,/Request rows: 3/);assert.match(preview,/Matched request rows: 1/);assert.match(preview,/Notification rows \(not requests\): 1/);
+   assert.match(preview,/Explicit request-input reviews: 3 of 3 retained tool-call request rows/);
+   assert.match(preview,/Valid input verdicts: 1/);assert.match(preview,/Invalid input verdicts: 1/);assert.match(preview,/Skipped input reviews: 1/);
+   assert.match(preview,/Retained calls without a reported verdict: 0/);
+   assert.ok(!Object.hasOwn(originalJson,'inputReviews')&&!Object.hasOwn(originalJson,'schemaEvidence'),'legacy JSON capture format remains unchanged');
+   assert.ok(!preview.includes('quantity')&&!preview.includes('schema-unobserved')&&!preview.includes('schema-violation'));
    assert.match(preview,/aggregate operational counts may be confidential/);assert.ok(!preview.includes(marker)&&!preview.includes('fixture.invalid'));
    assert.ok(await handoff.getByRole('button',{name:'Close handoff'}).evaluate(el=>el===document.activeElement));
    assert.ok(await handoff.evaluate(el=>el.scrollWidth<=el.clientWidth+1));

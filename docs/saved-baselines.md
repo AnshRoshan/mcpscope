@@ -27,6 +27,8 @@ Use a saved baseline to compare static review findings across local review sessi
 
 The local worker validates a saved UTF-8 JSON report of up to 1 MiB. It requires compatible schema and rules versions. The baseline state retains exactly schemaVersion, rulesVersion, score, fingerprints (an array of supplied finding fingerprints), and truncated (the coverage truncation flag). The imported report body, original filename, server labels, free-text findings, triples, and resource values are not retained as baseline state or included in the next review export.
 
+Scanner rules 1.0.1 mask URLs with recognized credential query keys in retained labels/scopes. This can change fingerprints even when the configuration is unchanged. A 1.0.0 report remains an historical artifact; re-review an independently sanitized configuration with the current scanner rather than comparing it to a new report. Current baseline import and mixed-version CLI comparisons refuse incompatible rules versions. The artifact schema and package versions are independent.
+
 The file itself may contain sensitive information despite masking. Review it before storing or sharing. Shape and version checks do not authenticate a report or prove that its fingerprints are genuine. If baseline or current coverage is truncated, the comparison is incomplete. See [report interpretation](report-interpretation.md).
 
 An invalid or incompatible report is refused; an existing baseline is retained. If review versions differ, rerun the original sanitized fictional input under the current rules, export it, and load that new report, rather than editing version fields to bypass validation.

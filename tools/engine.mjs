@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
-import {redactText} from '../src/lib/redaction.mjs';
-export const VERSION='1.0.0';
+import {redactText,hasMaskedMarker} from '../src/lib/redaction.mjs';
+// New credential-query masking changes some static fingerprints for unchanged inputs.
+export const VERSION='1.0.1';
 export const rules=[
  ['injection-write','Untrusted content to write-capable tool','LLM01','Tool misuse','high','Require human approval for the sink or remove its access to untrusted content.'],
  ['credential-egress','Credential reference with external sink','LLM02','Identity abuse','high','Narrow the credential scope and remove the external sink or add an approval gate.'],
@@ -107,7 +108,7 @@ export function scan(input){
   if(selection){if(s.tools[0]==='*')toolSelection.wildcardServers++;else{toolSelection.namedServers++;toolSelection.namedEntries+=s.tools.length;}}
   const tools=Array.isArray(s.tools)&&!selection?s.tools:[];
   if(tools.length>200) throw Error('Too many tools (limit 200 per server)');
-  const add=(tool,verb,scope,origin,annotation,explicitTool=false)=>{const resource=`${name}/${clean(tool)}`; const safeScope=clean(scope); const id=hash(`${resource}|${verb}|${safeScope}`); triples.push({id,subject:'agent',action:verb,resource,scope:safeScope,origin,...(explicitTool&&tool&&clean(tool)===tool?{toolName:tool}:{}),annotation:annotation===true?'readOnlyHint:true':undefined});};
+  const add=(tool,verb,scope,origin,annotation,explicitTool=false)=>{const resource=`${name}/${clean(tool)}`; const safeScope=clean(scope); const id=hash(`${resource}|${verb}|${safeScope}`); triples.push({id,subject:'agent',action:verb,resource,scope:safeScope,origin,...(explicitTool&&tool&&!hasMaskedMarker(tool)&&clean(tool)===tool?{toolName:tool}:{}),annotation:annotation===true?'readOnlyHint:true':undefined});};
   for(const t of tools){if(typeof t?.name!=='string') continue; add(t.name,action(t.name),typeof t.scope==='string'?t.scope:'*','declared',t.annotations?.readOnlyHint,true);}
   if(!tools.length){ inferred++; add('server_capability','unknown','*','inferred'); }
   const env=s.env && typeof s.env==='object'?Object.keys(s.env):[];
@@ -127,7 +128,7 @@ export function scan(input){
  const weights={critical:25,high:15,medium:7,low:2}; const raw=findings.reduce((n,f)=>n+weights[f.severity],0);
  return {schemaVersion:1,rulesVersion:VERSION,triples,credentialRefs:refs,findings:findings.sort((a,b)=>a.fingerprint.localeCompare(b.fingerprint)),score:Math.min(100,raw),scoreMath:`min(100, ${findings.map(f=>weights[f.severity]).join(' + ')||'0'}) = ${Math.min(100,raw)}`,coverage:{analyzed:`${names.length} server declarations, ${triples.length} triples`,notAnalyzed:'Server implementations, actual authorization, runtime tools and model behavior were not inspected. No processes started or endpoints contacted.',inferredServers:inferred,truncated,...(toolSelection.wildcardServers||toolSelection.namedServers?{toolSelection}:{}),...(authHints.httpServers?{httpAuthHints:authHints}:{})}};
 }
-export function compare(base,next){const before=new Map(base.findings.map(f=>[f.fingerprint,f]));const after=new Map(next.findings.map(f=>[f.fingerprint,f]));return {resolved:[...before.keys()].filter(k=>!after.has(k)),new:[...after.keys()].filter(k=>!before.has(k)),persisted:[...after.keys()].filter(k=>before.has(k)),scoreDelta:next.score-base.score};}
+export function compare(base,next){if(base.schemaVersion!==next.schemaVersion||base.rulesVersion!==next.rulesVersion)throw Error('Incompatible report versions');const before=new Map(base.findings.map(f=>[f.fingerprint,f]));const after=new Map(next.findings.map(f=>[f.fingerprint,f]));return {resolved:[...before.keys()].filter(k=>!after.has(k)),new:[...after.keys()].filter(k=>!before.has(k)),persisted:[...after.keys()].filter(k=>before.has(k)),scoreDelta:next.score-base.score};}
 export function formatHttpAuthHints(hints){
  return 'HTTP declarations: '+hints.httpServers+'; servers with explicit headers: '+hints.headerServers+' ('+hints.headerEntries+' entries); OAuth-related settings: '+hints.oauthHintServers+'; OIDC requested: '+hints.oidcRequestedServers+'. Headers may be non-auth configuration. Actual authentication, credentials, permissions and client policy were not checked.';
 }

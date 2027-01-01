@@ -37,3 +37,10 @@ test('ordinary tool names retain success and real schema violations in both impo
   const absent=parse(records('ordinary','different',42));assert.deepEqual(inspectResults(absent.frames,absent.tools),[]);
  }
 });
+
+test('literal masked-key name markers cannot confer output schema identity',()=>{
+ for(const name of ['[REDACTED KEY]','[REDACTED KEY 2]','prefix_[REDACTED KEY 3]_suffix']){
+  assertSkipped(generic(records(name,name,'bad')));
+  assertSkipped(recorded(records(name,name,'bad')));
+ }
+});

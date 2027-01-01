@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {buildCallEvidence,projectInputEvidence,type CallSchemaEvidence} from '../src/lib/schema-evidence-view';
+import {buildCallEvidence,projectInputEvidence,countCallEvidenceFilters,filterCallEvidence,type CallSchemaEvidence,type CallEvidenceFilter} from '../src/lib/schema-evidence-view';
 const frame=(ordinal:number,status='ok')=>({ordinal,status,method:'tools/call'});
 const row=(e?:CallSchemaEvidence,status='ok')=>buildCallEvidence([frame(0,status)],[],e?[e]:[])[0];
 test('retained calls only: no result issue or protocol success implies conformance',()=>{
@@ -72,4 +72,34 @@ test('1,000 frame and 2,000 notice bounds preserve stable ordinals and do not ex
  assert.equal(rows[999].ordinal,999);
  assert.match(rows[999].output.detail,/2000 recorded output review notes/);
  assert.ok(!JSON.stringify(rows).includes(secret));
+});
+test('evidence filters use typed outcomes, distinguish notes from skips, and retain every call in All',()=>{
+ const f=Array.from({length:14},(_,ordinal)=>frame(ordinal,ordinal===3?'error':ordinal===4||ordinal===13?'pending':ordinal===7?'notification':'ok'));
+ const privateText='FICTIONAL_VALIDATOR_PRIVATE_VALUE';
+ const notices=[{ordinal:0,message:privateText},{ordinal:2,reason:'catalog-changed'},{ordinal:11,reason:'unrecognized',message:'Output validation skipped: catalog changed during the observed call.'}];
+ const e:CallSchemaEvidence[]=[
+  {ordinal:0,catalog:'observed',input:'invalid'},
+  {ordinal:1,catalog:'observed',input:'valid'},
+  {ordinal:2,catalog:'observed',input:'valid'},
+  {ordinal:3,catalog:'observed',input:'valid'},
+  {ordinal:4,catalog:'unobserved',input:'skipped'},
+  {ordinal:5,catalog:'observed',input:'valid',output:'valid'},
+  {ordinal:6,catalog:'observed',input:'invalid'},{ordinal:6,catalog:'observed',input:'valid'},
+  {ordinal:7,catalog:'observed',input:'invalid'},
+  {ordinal:8,catalog:'observed',input:'valid',output:'invalid'},
+  {ordinal:9,catalog:'unknown',input:'skipped',inputReason:'masked-evidence'},
+  {ordinal:10,catalog:'observed',input:'valid',output:'skipped'},
+  {ordinal:11,catalog:'observed',input:'valid'},
+  {ordinal:12,catalog:'observed',input:'invalid',inputReason:'arguments-shape',output:'valid',crossedBoundary:true},
+ ];
+ const rows=buildCallEvidence(f,notices,e);
+ const visible=(filter:CallEvidenceFilter)=>filterCallEvidence(rows,filter).map(r=>r.ordinal);
+ assert.deepEqual(visible('all'),Array.from({length:14},(_,i)=>i));
+ assert.deepEqual(visible('input-invalid'),[0,12]);
+ assert.deepEqual(visible('output-notes'),[0,2,11]);
+ assert.deepEqual(visible('output-unverified'),[0,1,2,6,9,10,11,12]);
+ assert.deepEqual(visible('review-skipped'),[2,4,9,10,12]);
+ assert.deepEqual(countCallEvidenceFilters(rows),{all:14,'input-invalid':2,'output-notes':3,'output-unverified':8,'review-skipped':5});
+ assert.equal(rows[1].output.title,'Not reported');assert.equal(rows[12].output.title,'Catalog changed');
+ assert.ok(!JSON.stringify(rows).includes(privateText));
 });

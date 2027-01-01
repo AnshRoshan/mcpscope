@@ -119,3 +119,22 @@ test('single same-masked-label snapshots are uncertain, not a proof of unchanged
  assert.match(await diff.locator('.change-row').textContent(),/masked|cannot reliably pair|identity/i);
  assert.ok(!text.includes(nameA)&&!text.includes(nameB));
 }));
+
+test('masked-key marker names and known credential query URLs remain uncertain and absent from named metrics/export secrets',{timeout:60000},()=>withPage(async({page,nav,importCapture,previewExport})=>{
+ const marker='[REDACTED KEY 2]',url='https://fixture.invalid/?access%5Ftoken=SYNTHETIC_QUERY_CANARY';
+ const rows=[row({jsonrpc:'2.0',id:1,method:'tools/list'}),row({jsonrpc:'2.0',id:1,result:{tools:[tool(marker),tool(visibleName)]}}),
+  row({...call(2,marker),params:{name:marker,arguments:{url}}}),row(result(2,'bad'),'2027-01-01T00:00:00.020Z'),
+  row(call(3,visibleName)),row(result(3,42),'2027-01-01T00:00:00.040Z')];
+ await importCapture('Synthetic query fixture',rows.map(JSON.stringify).join('\n'));
+ const exported=await previewExport();
+ assert.equal(exported.metricsCoverage.maskedCallsExcluded,1);assert.deepEqual(exported.metrics.map(x=>x.tool),[visibleName]);
+ assert.equal(exported.frames[1].request.params.arguments.url,'[REDACTED]');
+ assert.match(exported.resultIssues[0].message,/masked tool name/);assert.doesNotMatch(JSON.stringify(exported),/SYNTHETIC_QUERY_CANARY/);
+ await nav('Metrics').click();assert.match(await page.locator('.warning-note').textContent(),/1 recorded call.*masked tool names.*excluded/);
+ await nav('Config review').click();
+ await page.locator('#config-json').fill(JSON.stringify({mcpServers:{fixture:{tools:[{name:marker,scope:url},{name:visibleName}]}}}));
+ await page.getByRole('button',{name:'Run static review'}).click();await page.getByRole('heading',{name:'Review results'}).waitFor();
+ const results=page.locator('.config-results');assert.match(await results.textContent(),/Masked tool names cannot establish identity.*1 observed definition/);
+ assert.match(await results.getByText('Matching names',{exact:true}).locator('..').textContent(),/1\s*\/\s*1/);
+ assert.doesNotMatch(await results.textContent(),/SYNTHETIC_QUERY_CANARY/);
+}));
