@@ -17,19 +17,20 @@ A local-first workbench for reviewing Model Context Protocol (MCP) configuration
 
 ## Quick start (portable preview)
 
-**[Download MCPscope v0.1.0-preview.1](https://github.com/AnshRoshan/mcpscope/releases/download/v0.1.0-preview.1/MCPscope-v0.1.0-rc1.zip)** (218 KB).
+**[Download MCPscope v0.1.0-preview.2](https://github.com/AnshRoshan/mcpscope/releases/download/v0.1.0-preview.2/MCPscope-v0.1.0-preview.2.zip)** (226 KB).
 
 1. Install [Node.js 24 or newer](https://nodejs.org/) if needed.
 2. Extract the named portable ZIP into a new folder. The automatically generated GitHub “Source code” ZIP is not the runnable package.
-3. Open a terminal in the extracted folder containing `server.mjs` and run:
+3. Optionally run `node verify-package.mjs` in the fresh extracted folder to verify file integrity (not authenticity).
+4. Open a terminal in the extracted folder containing `server.mjs` and run:
 
    ```sh
    node server.mjs
    ```
 
-4. Open **http://127.0.0.1:4317** and load the fictional configuration example. Stop the server with Ctrl+C.
+5. Open **http://127.0.0.1:4317** and load the fictional configuration example. Stop the server with Ctrl+C.
 
-No Bun, npm install, database, API keys or accounts are required for the portable preview. The exact published ZIP was verified on Windows and Linux x86-64; macOS runtime is not yet verified. The [release page](https://github.com/AnshRoshan/mcpscope/releases/tag/v0.1.0-preview.1) includes the asset SHA-256 for integrity verification.
+No Bun, npm install, database, API keys or accounts are required for the portable preview. The v0.1.0-preview.2 source passed the full verification gate on Windows, Ubuntu and macOS; the exact published ZIP was independently smoke-tested on Windows and Linux x86-64. The [release page](https://github.com/AnshRoshan/mcpscope/releases/tag/v0.1.0-preview.2) includes the asset SHA-256 for integrity verification.
 
 ## Quick start (build from source)
 
@@ -71,7 +72,7 @@ node tools/blastmap.mjs scan ./fixture-config.json --fail-on high
 
 Use distinct, new output filenames in existing folders; existing files are not overwritten. Predictable output conflicts are rejected before writing. If a later filesystem error occurs, PARTIAL_OUTPUT identifies any newly created outputs and whether they are complete; the two outputs are not an atomic transaction. `--fail-on` is a static heuristic gate: exit 0 if no matching severity and finding coverage is not truncated, 1 on invalid input/operation, 2 when the threshold is reached, 3 when truncated coverage makes the threshold inconclusive. Diff requires matching rules and schema versions; removed fingerprints do not prove remediation. CLI reports and the browser are entirely local.
 
-For three hands-on fictional exercises, see the [Quickstart guide](docs/quickstart.md). For coverage, evidence and metric denominators, see [Interpreting reports](docs/report-interpretation.md).
+For three hands-on fictional exercises, see the [Quickstart guide](docs/quickstart.md), or [download fictional example files](docs/examples/README.md) to practice direct file import. For coverage, evidence and metric denominators, see [Interpreting reports](docs/report-interpretation.md).
 
 ## Limits and trust boundary
 
@@ -88,9 +89,11 @@ bun install --frozen-lockfile --ignore-scripts
 bun run verify
 ```
 
-The full gate runs unit tests, TypeScript, both production bundles, actual local HTTP boundary and worker checks, offline CLI checks, isolated Node-only package verification and real Chromium acceptance. Set `CHROME_PATH` to an already-installed Chromium-family browser if necessary; the tests do not download a browser, use real data, or contact configured MCP servers. Windows local acceptance includes desktop and compact mobile viewports, sample workflows, export equality and clearing, stale file reads, request limits, schema checks, and absence of outbound page requests. The published ZIP also passed independent Linux x86-64 Node-only HTTP and CLI smoke tests; full browser verification on Linux and macOS is pending hosted CI.
+The full gate runs unit tests, TypeScript, both production bundles, actual local HTTP boundary and worker checks, offline CLI checks, isolated Node-only package verification and real Chromium acceptance. Set `CHROME_PATH` to an already-installed Chromium-family browser if necessary; the tests do not download a browser, use real data, or contact configured MCP servers. Windows local acceptance includes desktop and compact mobile viewports, sample workflows, export equality and clearing, stale file reads, request limits, schema checks, and absence of outbound page requests. The v0.1.0-preview.2 full gate passed on hosted Windows, Ubuntu and macOS. The exact published ZIP was independently smoke-tested on Windows and Linux x86-64.
 
 For contributor guidance, see [Contributing](docs/CONTRIBUTING.md).
+
+Maintainers can run the **Package verified local preview** workflow on main to produce a short-lived Actions artifact with the portable ZIP and SHA-256 file. It does not publish a tag or GitHub release.
 
 ## Provenance and license
 

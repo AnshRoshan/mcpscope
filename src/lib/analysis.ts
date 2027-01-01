@@ -41,20 +41,46 @@ export function parseCapture(text:string): {frames:Frame[]; tools:Tool[]; anomal
   try { const json=JSON.parse(input); messages=Array.isArray(json) && json.every(v => v && typeof v === 'object' && 'name' in v && !('jsonrpc' in v)) ? [{tools:json}] : Array.isArray(json)?json:[json]; }
   catch { const lines=input.split(/\r?\n/); if(lines.length>1000) throw new Error('Capture exceeds 1,000 lines. Split it before importing.'); messages=lines.filter(Boolean).map((line,i)=>{try{return JSON.parse(line);}catch{throw new Error(`Invalid JSON on line ${i+1}. Check the capture and retry.`);}}); }
   if(messages.length>1000) throw new Error('Capture exceeds 1,000 messages. Split it before importing.');
-  const frames:Frame[]=[]; const pending=new Map<string,number>(); const ambiguous=new Set<string>(); const anomalies:string[]=[]; let tools:Tool[]=[];
+  const frames:Frame[]=[]; const pending=new Map<string,number>(); const ambiguous=new Set<string>(); const anomalies:string[]=[]; const tools:Tool[]=[];
   const has=(object:Record<string,unknown>,key:string)=>Object.hasOwn(object,key);
   // A cursor is evidence that the observed tool catalog may omit pages. Do not
   // preserve its value separately or claim completeness just because a terminal
   // page appears later in a capture without proven direction/session continuity.
   let paginationObserved=false;
-  const observeCursor=(value:Record<string,unknown>,key:string)=>{if(has(value,key)&&value[key]!==null&&value[key]!==undefined)paginationObserved=true;};
+  const observeCursor=(value:Record<string,unknown>,key:string)=>{
+    const seen=has(value,key)&&value[key]!==null&&value[key]!==undefined;
+    if(seen)paginationObserved=true;
+    return seen;
+  };
+  const cursorRequests=new Set<number>();
+  const repeatedCatalogs=new Set<string>();
+  function observeCatalog(definitions:unknown[],paged:boolean){
+    // Repeated identical decoded, unpaginated catalog arrays are redundant
+    // surface observations, not extra tool definitions. Do not collapse
+    // individual names across distinct catalogs, known pages or duplicates
+    // inside one catalog. Compare before masking: raw differences must not
+    // disappear merely because their retained redacted representations agree.
+    if(!paged){
+      let lossyNumber=false;
+      const identity=JSON.stringify(definitions,(_key,value)=>{
+        if(typeof value==='number'&&(!Number.isFinite(value)||Object.is(value,-0)||Number.isInteger(value)&&!Number.isSafeInteger(value)))lossyNumber=true;
+        return value;
+      });
+      if(!lossyNumber){
+        if(repeatedCatalogs.has(identity))return;
+        repeatedCatalogs.add(identity);
+      }
+    }
+    if(tools.length+definitions.length>1000)throw Error('Capture tool limit exceeded.');
+    tools.push(...definitions.map(record) as Tool[]);
+  }
   // Numeric ids that cannot be represented exactly as safe integers must not be correlated.
   const validId=(id:unknown)=>typeof id==='string'||typeof id==='number'&&Number.isSafeInteger(id);
   for (const [index,raw] of messages.entries()) {
     const wrapper=record(raw); const msg=record(wrapper.message ?? wrapper.payload ?? raw);
     const result=record(msg.result),resultTools=result.tools;
     const directTools:unknown[]|null=Array.isArray(raw) ? raw : Array.isArray(wrapper.tools) ? wrapper.tools : Array.isArray(resultTools) ? resultTools : null;
-    if (directTools && !has(msg,'jsonrpc')) { observeCursor(Array.isArray(wrapper.tools)?wrapper:result,'nextCursor');tools=directTools.map(record) as Tool[];continue; }
+    if (directTools && !has(msg,'jsonrpc')) { observeCatalog(directTools,observeCursor(Array.isArray(wrapper.tools)?wrapper:result,'nextCursor'));continue; }
     if (msg.jsonrpc !== '2.0') { anomalies.push(`Message ${index+1}: expected a JSON-RPC 2.0 object`); continue; }
     const presentId=has(msg,'id'),presentMethod=has(msg,'method'),presentResult=has(msg,'result'),presentError=has(msg,'error');
     const id=validId(msg.id)?String(msg.id):msg.id===null?'null':'';
@@ -65,7 +91,7 @@ export function parseCapture(text:string): {frames:Frame[]; tools:Tool[]; anomal
         anomalies.push(`Message ${index+1}: malformed JSON-RPC request`);continue;
       }
       const params=record(msg.params);
-      if(msg.method==='tools/list')observeCursor(params,'cursor');
+      const cursorRequest=msg.method==='tools/list'&&observeCursor(params,'cursor');
       let status=presentId?'pending':'notification';
       if(presentId&&!validId(msg.id)){
         status=msg.id===null||typeof msg.id==='number'?'ambiguous':'invalid';
@@ -77,7 +103,7 @@ export function parseCapture(text:string): {frames:Frame[]; tools:Tool[]; anomal
         anomalies.push(`Message ${index+1}: repeated pending request id; response not attributed`);
       }
       const frame:Frame={ordinal:frames.length,rpcId:id,method:msg.method,toolName:typeof params.name==='string'?params.name:'',status,durationMs:null,request:redact(msg),response:null,timestamp};
-      frames.push(frame); if(status==='pending')pending.set(pairKey,frame.ordinal);
+      frames.push(frame);if(cursorRequest)cursorRequests.add(frame.ordinal);if(status==='pending')pending.set(pairKey,frame.ordinal);
       continue;
     }
     const error=record(msg.error);
@@ -92,12 +118,12 @@ export function parseCapture(text:string): {frames:Frame[]; tools:Tool[]; anomal
     const matched=pending.get(pairKey);
     if(matched===undefined){
       // An independent successful tools/list response is a reviewable surface, not a matched call.
-      if(presentResult&&Array.isArray(resultTools)){observeCursor(result,'nextCursor');tools.push(...resultTools.map(record) as Tool[]);}
+      if(presentResult&&Array.isArray(resultTools)){observeCatalog(resultTools,observeCursor(result,'nextCursor'));}
       anomalies.push(`Message ${index+1}: orphan response id`);continue;
     }
     const frame=frames[matched];frame.response=redact(msg);frame.status=presentError?'error':record(msg.result).isError===true?'tool error':'ok';
     const elapsed=Date.parse(timestamp)-Date.parse(frame.timestamp);frame.durationMs=Number.isFinite(elapsed)&&elapsed>=0?elapsed:null;
-    if(presentResult&&frame.method==='tools/list'&&Array.isArray(resultTools)){observeCursor(result,'nextCursor');tools.push(...resultTools.map(record) as Tool[]);}
+    if(presentResult&&frame.method==='tools/list'&&Array.isArray(resultTools)){observeCatalog(resultTools,observeCursor(result,'nextCursor')||cursorRequests.has(frame.ordinal));}
     pending.delete(pairKey);
   }
   if (!frames.length && !tools.length) throw new Error('No JSON-RPC messages or tool definitions found. Paste a tools/list result or JSONL frames.');

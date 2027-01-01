@@ -1,0 +1,96 @@
+name: Package verified local preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    # A dispatch for any other ref must not produce a preview artifact.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CHROME_PATH: /usr/bin/google-chrome
+
+    steps:
+      - name: Check out exact dispatched main commit
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24.21.0'
+          package-manager-cache: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: '1.4.5'
+          no-cache: true
+
+      - name: Install frozen dependencies without lifecycle scripts
+        run: bun --no-env-file install --frozen-lockfile --ignore-scripts --registry https://registry.npmjs.org/
+
+      - name: Verify actual Chromium and toolchain
+        run: |
+          node --version
+          bun --version
+          python3 --version
+          node -e "if (!require('node:fs').existsSync(process.env.CHROME_PATH)) throw Error('Runner Chrome missing'); console.log('Chrome executable found')"
+
+      - name: Run all source and local browser verification
+        run: bun run verify
+
+      - name: Package, verify ZIP extraction and write checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          package_name="mcpscope-local-$version"
+          stage="$(mktemp -d "$RUNNER_TEMP/mcpscope-package.XXXXXXXX")"
+          extracted="$(mktemp -d "$RUNNER_TEMP/mcpscope-extracted.XXXXXXXX")"
+          artifact_dir="$RUNNER_TEMP/mcpscope-preview-artifacts"
+          mkdir "$artifact_dir"
+          archive="$artifact_dir/$package_name-$GITHUB_SHA.zip"
+
+          # The verification script already built the browser and worker bundles.
+          # Package exactly the allowlisted files and bundled dependency notices.
+          node scripts/package-standalone.mjs --out "$stage/$package_name"
+          node "$stage/$package_name/verify-package.mjs"
+
+          # Create and re-extract the actual ZIP, then verify its packaged bytes.
+          (
+            cd "$stage"
+            python3 -m zipfile -c "$archive" "$package_name"
+          )
+          python3 -m zipfile -t "$archive"
+          python3 -m zipfile -e "$archive" "$extracted"
+          node "$extracted/$package_name/verify-package.mjs"
+
+          # This checksum verifies the ZIP bytes, not authenticity or a signature.
+          (
+            cd "$artifact_dir"
+            name="$(basename "$archive")"
+            sha256sum "$name" > "$name.sha256.txt"
+            sha256sum -c "$name.sha256.txt"
+          )
+          git diff --exit-code
+
+      - name: Upload preview ZIP and SHA-256 checksum
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mcpscope-preview-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/mcpscope-preview-artifacts/*.zip
+            ${{ runner.temp }}/mcpscope-preview-artifacts/*.zip.sha256.txt
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

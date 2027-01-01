@@ -1,0 +1,59 @@
+[
+  {
+    "timestamp": "2027-01-01T00:00:00.000Z",
+    "message": {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+  },
+  {
+    "timestamp": "2027-01-01T00:00:00.010Z",
+    "message": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "tools": [
+          {
+            "name": "read_ticket",
+            "description": "Read fictional ticket metadata",
+            "inputSchema": {"type": "object"},
+            "outputSchema": {
+              "type": "object",
+              "properties": {"count": {"type": "integer"}},
+              "required": ["count"]
+            }
+          },
+          {
+            "name": "lookup_ticket",
+            "description": "Look up a fictional ticket",
+            "inputSchema": {"type": "object"}
+          }
+        ],
+        "nextCursor": "fictional-next-page"
+      }
+    }
+  },
+  {
+    "timestamp": "2027-01-01T00:00:01.000Z",
+    "message": {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "tools/call",
+      "params": {"name": "read_ticket"}
+    }
+  },
+  {
+    "timestamp": "2027-01-01T00:00:01.025Z",
+    "message": {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {"structuredContent": {"count": 1}}
+    }
+  },
+  {
+    "timestamp": "2027-01-01T00:00:02.000Z",
+    "message": {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "tools/call",
+      "params": {"name": "lookup_ticket"}
+    }
+  }
+]

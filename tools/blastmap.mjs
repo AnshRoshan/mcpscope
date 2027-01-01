@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import {basename,dirname,join} from 'node:path';
-import {scan,compare,html} from './engine.mjs';
+import {scan,compare,html,VERSION} from './engine.mjs';
 const readUtf8=path=>new TextDecoder('utf-8',{fatal:true}).decode(fs.readFileSync(path));
 function artifact(path){
  const limit=1024*1024;
@@ -44,6 +44,54 @@ function artifact(path){
  if(value.score!==calculated||value.scoreMath!==`min(100, ${parts.join(' + ')||'0'}) = ${calculated}`)invalid();
  return value;
 }
+const usage={
+ scan:'node tools/blastmap.mjs scan <config.json> [--artifact <review.json>] [--out <review.html>] [--fail-on <low|medium|high|critical>]',
+ diff:'node tools/blastmap.mjs diff <before.json> <after.json>',
+ report:'node tools/blastmap.mjs report <artifact.json> <output.html>'
+};
+const descriptions={
+ scan:'Review a supported MCP configuration as static JSON. --artifact writes JSON; --out writes HTML. --fail-on applies the chosen minimum severity.',
+ diff:'Compare findings in two valid JSON artifacts with compatible schema and rules versions. Removed fingerprints are not proof of remediation.',
+ report:'Render a valid JSON review artifact as local HTML.'
+};
+const limits='Limits: configuration 200,000 UTF-8 bytes, 100 servers, 200 tools per server, 1,000 declarations, 500 credential/environment references and 500 distinct findings. Diff/report artifacts: 1 MiB each.';
+const exitCodes=`Exit codes:
+  0  Successful operation, help or version. With --fail-on: no matching finding and complete coverage.
+  1  Invalid invocation, input, limits or operation/output failure.
+  2  Scan with --fail-on found at least one matching severity.
+  3  Scan with --fail-on found no matching severity in retained findings, but coverage was truncated (inconclusive).
+Without --fail-on, a completed scan returns 0 even when findings exist or coverage is truncated.`;
+const scope='Static, local and heuristic only. Declared MCP commands are not executed, configured endpoints are not contacted, and no calls are replayed. Masking is incomplete; use sanitized inputs and inspect exports. Findings and scores are not security certification.';
+const output='Use distinct new output filenames in existing directories; existing files are not overwritten. Two scan outputs are not an atomic transaction.';
+function help(command){
+ const lines=['MCPscope | Blastmap static configuration CLI (Node.js 24+)',''];
+ if(command){
+  lines.push('Usage: '+usage[command],'',descriptions[command]);
+ }else{
+  lines.push('Usage:',...Object.values(usage).map(v=>'  '+v),'  node tools/blastmap.mjs help [scan|diff|report]','  node tools/blastmap.mjs --help','  node tools/blastmap.mjs --version','','Choose a command for focused help, e.g. node tools/blastmap.mjs scan --help.');
+ }
+ lines.push('',limits,output,'',exitCodes,'',scope,'','Portable workbench (prebuilt extracted folder, Node.js only):','  node server.mjs','  Open http://127.0.0.1:4317 in your browser; stop with Ctrl+C.','  Optional fresh-package integrity check: node verify-package.mjs (not a signature).','  Source checkout (Bun needed for build): bun install --frozen-lockfile --ignore-scripts','  bun run build:standalone; then node server.mjs.');
+ return lines.join('\n');
+}
+// A source checkout has package.json; the portable packager writes the same package
+// version in the START-HERE.md heading and deliberately ships no package.json.
+// Report the scanner rules version independently; never invent a release tag.
+const validVersion=v=>typeof v==='string'&&v.length<=64&&/^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.test(v);
+function boundedMetadata(relativePath){
+ try{
+  const file=new URL(relativePath,import.meta.url),stat=fs.statSync(file);
+  return stat.isFile()&&stat.size<=65536?readUtf8(file):undefined;
+ }catch{return undefined;}
+}
+function version(){
+ let release;
+ try{const meta=JSON.parse(boundedMetadata('../package.json')??'null');if(meta?.name==='mcpscope'&&validVersion(meta.version))release=meta.version;}catch{/* optional metadata */}
+ if(!release){
+  const match=boundedMetadata('../START-HERE.md')?.match(/^# MCPscope local workbench ([^\r\n]+)\r?\n/);
+  if(validVersion(match?.[1]))release=match[1];
+ }
+ return `MCPscope package ${release??'version unavailable'} (scanner rules ${VERSION})`;
+}
 const [cmd,...args]=process.argv.slice(2);
 const ranks={low:1,medium:2,high:3,critical:4};
 function options(args){const out={};for(let i=0;i<args.length;i+=2){const key=args[i];const value=args[i+1];if(!['--out','--artifact','--fail-on'].includes(key)||!value||value.startsWith('--')||Object.hasOwn(out,key))throw Error('Invalid scan option');out[key]=value;}if(out['--fail-on']&&!Object.hasOwn(ranks,out['--fail-on']))throw Error('Invalid severity threshold');return out;}
@@ -76,7 +124,11 @@ function writeScanOutputs(opts,report){
  return true;
 }
 try{
- if(cmd==='scan'){
+ if(cmd===undefined||(['--help','-h','help'].includes(cmd)&&args.length===0))console.log(help());
+ else if(cmd==='help'&&args.length===1&&Object.hasOwn(usage,args[0]))console.log(help(args[0]));
+ else if(Object.hasOwn(usage,cmd)&&args.length===1&&['--help','-h'].includes(args[0]))console.log(help(cmd));
+ else if(['--version','-V','-v','version'].includes(cmd)&&args.length===0)console.log(version());
+ else if(cmd==='scan'){
   const file=args[0];if(!file||file.startsWith('--'))throw Error('Usage: node tools/blastmap.mjs scan <config.json> [--out report.html] [--artifact scan.json] [--fail-on high]');const opts=options(args.slice(1));
   const stat=fs.statSync(file);if(!stat.isFile()||stat.size>200000)throw Error('Config must be a regular file within 200KB');const raw=readUtf8(file);if(Buffer.byteLength(raw)>200000)throw Error('Config exceeds 200KB');
   const report=scan(JSON.parse(raw));
