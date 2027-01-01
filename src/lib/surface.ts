@@ -16,6 +16,21 @@ function canonical(v:unknown):string {
   if(v&&typeof v==='object')return '{'+Object.keys(record(v)).sort().map(k=>JSON.stringify(k)+':'+canonical(record(v)[k])).join(',')+'}';
   return JSON.stringify(v);
 }
+// Masking can collapse two distinct source keys or values. Even literal
+// placeholder strings are indistinguishable from automatically masked data.
+function containsMaskedEvidence(value:unknown):boolean {
+  const marker=/\[REDACTED(?: KEY(?: [0-9]+)?)?\]/;
+  const stack:unknown[]=[value];
+  while(stack.length){
+    const next=stack.pop();
+    if(typeof next==='string'&&marker.test(next))return true;
+    if(next&&typeof next==='object')for(const [key,child] of Object.entries(next)){
+      if(marker.test(key))return true;
+      stack.push(child);
+    }
+  }
+  return false;
+}
 function groups(tools:Tool[]):Map<string,Tool[]> {
   const out=new Map<string,Tool[]>();
   for(const t of tools){const name=typeof t.name==='string'&&t.name.trim()?t.name:'(unnamed tool)';out.set(name,[...(out.get(name)||[]),t]);}
@@ -38,7 +53,12 @@ export function compareSurfaces(before:Tool[],after:Tool[]):Change[]{
     if(!nextGroup.length){changes.push({tool:name,kind:'removed',detail:'Tool removed',breaking:true});continue;}
     if(!previous.length){changes.push({tool:name,kind:'added',detail:'Tool added',breaking:false});continue;}
     const old=previous[0],next=nextGroup[0];
+    const maskedField=(field:'inputSchema'|'outputSchema'|'description'|'annotations')=>{
+      if(!containsMaskedEvidence(old[field])&&!containsMaskedEvidence(next[field]))return false;
+      changes.push({tool:name,kind:'ambiguous',detail:`${field} contains masked keys or values; changes indeterminate, inspect manually.`,breaking:false});return true;
+    };
     for(const field of ['inputSchema','outputSchema'] as const){
+      if(maskedField(field))continue;
       if(canonical(old[field])===canonical(next[field]))continue;
       if(!old[field]||!next[field]||typeof old[field]!=='object'||typeof next[field]!=='object'||Array.isArray(old[field])||Array.isArray(next[field])){
         changes.push({tool:name,kind:'schema',detail:`${field} added, removed or changed form; inspect constraints.`,breaking:true});continue;
@@ -65,8 +85,8 @@ export function compareSurfaces(before:Tool[],after:Tool[]):Change[]{
       const root=(obj:Record<string,unknown>)=>Object.fromEntries(Object.entries(obj).filter(([k])=>k!=='properties'&&k!=='required'));
       if(canonical(root(left))!==canonical(root(right)))changes.push({tool:name,kind:'schema',detail:`${field} root constraints changed; inspect manually.`,breaking:true});
     }
-    if(old.description!==next.description)changes.push({tool:name,kind:'description',detail:'Tool description changed',breaking:false});
-    if(canonical(old.annotations)!==canonical(next.annotations))changes.push({tool:name,kind:'annotations',detail:'Annotations changed; review capability assumptions',breaking:true});
+    if(!maskedField('description')&&old.description!==next.description)changes.push({tool:name,kind:'description',detail:'Tool description changed',breaking:false});
+    if(!maskedField('annotations')&&canonical(old.annotations)!==canonical(next.annotations))changes.push({tool:name,kind:'annotations',detail:'Annotations changed; review capability assumptions',breaking:true});
   }
   return changes;
 }
