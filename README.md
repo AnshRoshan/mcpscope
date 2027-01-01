@@ -29,7 +29,7 @@ A local-first workbench for reviewing Model Context Protocol (MCP) configuration
 
 4. Open **http://127.0.0.1:4317** and load the fictional configuration example. Stop the server with Ctrl+C.
 
-No Bun, npm install, database, API keys or accounts are required for the portable preview. Windows was verified; other operating systems still need qualification. The [release page](https://github.com/AnshRoshan/mcpscope/releases/tag/v0.1.0-preview.1) includes the asset SHA-256 for integrity verification.
+No Bun, npm install, database, API keys or accounts are required for the portable preview. The exact published ZIP was verified on Windows and Linux x86-64; macOS runtime is not yet verified. The [release page](https://github.com/AnshRoshan/mcpscope/releases/tag/v0.1.0-preview.1) includes the asset SHA-256 for integrity verification.
 
 ## Quick start (build from source)
 
@@ -88,7 +88,7 @@ bun install --frozen-lockfile --ignore-scripts
 bun run verify
 ```
 
-The full gate runs unit tests, TypeScript, both production bundles, actual local HTTP boundary and worker checks, offline CLI checks, isolated Node-only package verification and real Chromium acceptance. Set `CHROME_PATH` to an already-installed Chromium-family browser if necessary; the tests do not download a browser, use real data, or contact configured MCP servers. Windows local acceptance includes desktop and compact mobile viewports, sample workflows, export equality and clearing, stale file reads, request limits, schema checks, and absence of outbound page requests. Other operating systems have not been independently verified for this preview.
+The full gate runs unit tests, TypeScript, both production bundles, actual local HTTP boundary and worker checks, offline CLI checks, isolated Node-only package verification and real Chromium acceptance. Set `CHROME_PATH` to an already-installed Chromium-family browser if necessary; the tests do not download a browser, use real data, or contact configured MCP servers. Windows local acceptance includes desktop and compact mobile viewports, sample workflows, export equality and clearing, stale file reads, request limits, schema checks, and absence of outbound page requests. The published ZIP also passed independent Linux x86-64 Node-only HTTP and CLI smoke tests; full browser verification on Linux and macOS is pending hosted CI.
 
 ## Provenance and license
 
